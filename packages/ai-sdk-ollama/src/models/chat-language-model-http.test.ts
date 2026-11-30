@@ -87,6 +87,7 @@ describe('OllamaChatLanguageModel HTTP-level tests', () => {
 
       expect(result.usage.inputTokens.total).toBe(120);
       expect(result.usage.inputTokens.cacheRead).toBe(100);
+      expect(result.usage.inputTokens.noCache).toBe(20);
       expect(result.usage.raw).toMatchObject({ prompt_eval_cached_count: 100 });
     });
 

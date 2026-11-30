@@ -148,7 +148,11 @@ export function createUsage(
   return {
     inputTokens: {
       total: inputTokenCount,
-      noCache: inputTokenCount,
+      // prompt_eval_count includes the cached tokens.
+      noCache:
+        inputTokenCount !== undefined && cachedInputTokenCount !== undefined
+          ? Math.max(0, inputTokenCount - cachedInputTokenCount)
+          : inputTokenCount,
       cacheRead: cachedInputTokenCount,
       cacheWrite: undefined,
     },
