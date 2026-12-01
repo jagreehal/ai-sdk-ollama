@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.6.5
+
+### Patch Changes
+
+- 89796b6: Report Ollama's `prompt_eval_cached_count` as `usage.inputTokens.cacheRead` (and in `usage.raw`).
+
 ## 4.6.4
 
 ### Patch Changes
