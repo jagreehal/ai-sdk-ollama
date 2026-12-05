@@ -5,14 +5,19 @@ import {
   LanguageModelV4ProviderTool,
   LanguageModelV4TextPart,
   SharedV4Warning,
+  InvalidArgumentError,
 } from '@ai-sdk/provider';
-import { Message as OllamaMessage, Tool } from 'ollama';
-import { OllamaChatSettings } from '../provider';
+import { ChatRequest, Message as OllamaMessage, Tool } from 'ollama';
+import type { OllamaChatSettings } from '../provider';
+import {
+  type OllamaChatProviderOptions,
+  ollamaChatProviderOptionsSchema,
+} from '../provider-options';
 import { convertToOllamaChatMessages } from '../utils/convert-to-ollama-messages';
 
 /**
  * The effective Ollama `think` value for a request, derived from the canonical
- * Ollama `ChatRequest['think']` contract (`boolean | 'high' | 'medium' | 'low'`).
+ * Ollama `think` contract (`boolean | 'low' | 'medium' | 'high' | 'max'`).
  */
 export type OllamaThink = OllamaChatSettings['think'];
 
@@ -100,6 +105,23 @@ function functionTool(
   return { type: 'function', function: { name, description, parameters } };
 }
 
+/** Validated `providerOptions.ollama` for a chat call. */
+function chatProviderOptions(
+  options: LanguageModelV4CallOptions,
+): OllamaChatProviderOptions {
+  const parsed = ollamaChatProviderOptionsSchema.safeParse(
+    options.providerOptions?.ollama ?? {},
+  );
+  if (!parsed.success) {
+    throw new InvalidArgumentError({
+      argument: 'providerOptions.ollama',
+      message: `Invalid providerOptions.ollama: ${parsed.error.issues.map((issue) => issue.message).join('; ')}`,
+      cause: parsed.error,
+    });
+  }
+  return parsed.data;
+}
+
 /**
  * Map AI SDK call options onto Ollama's request shape.
  *
@@ -177,7 +199,7 @@ export function getCallOptions(
     format,
     tools: tools?.map((tool) => toOllamaTool(tool)),
     warnings: [],
-    keep_alive: settings.keep_alive,
+    keep_alive: chatProviderOptions(options).keepAlive ?? settings.keep_alive,
   };
 }
 
@@ -229,21 +251,27 @@ export function getLatestUserPromptText(
  *
  * AI SDK v7 adds a per-call `reasoning` effort option to
  * `LanguageModelV4CallOptions`. We map it onto Ollama's `think` parameter
- * (`boolean | 'high' | 'medium' | 'low'`):
+ * (`boolean | 'low' | 'medium' | 'high' | 'max'`):
  *
  * - `'none'`                     -> `false`
  * - `'minimal'` / `'low'`        -> `'low'`
  * - `'medium'`                   -> `'medium'`
- * - `'high'` / `'xhigh'`         -> `'high'`
+ * - `'high'`                     -> `'high'`
+ * - `'xhigh'`                    -> `'max'`
  * - `'provider-default'` / unset -> fall back to the `think` provider setting
  *
- * The per-call `reasoning` option takes precedence over the model-level
- * `think` setting, so reasoning effort can vary per request.
+ * Precedence: `providerOptions.ollama.think`, then `reasoning`, then the
+ * model-level `think` setting.
  */
 export function resolveThink(
   settings: OllamaChatSettings,
   options: LanguageModelV4CallOptions,
 ): OllamaThink {
+  const { think } = chatProviderOptions(options);
+  if (think !== undefined) {
+    return think;
+  }
+
   switch (options.reasoning) {
     case 'none': {
       return false;
@@ -255,9 +283,11 @@ export function resolveThink(
     case 'medium': {
       return 'medium';
     }
-    case 'high':
-    case 'xhigh': {
+    case 'high': {
       return 'high';
+    }
+    case 'xhigh': {
+      return 'max';
     }
     // 'provider-default', undefined, or any future value: use the model setting.
     default: {
@@ -291,7 +321,8 @@ export function buildChatRequest(parameters: {
     format,
     ...(tools !== undefined && { tools }),
     ...(keep_alive !== undefined && { keep_alive }),
-    ...(think !== undefined && { think }),
+    // ollama-js 0.6.x types omit 'max', which Ollama 0.22+ accepts.
+    ...(think !== undefined && { think: think as ChatRequest['think'] }),
   };
 }
 

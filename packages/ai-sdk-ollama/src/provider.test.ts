@@ -111,6 +111,83 @@ describe('createOllama', () => {
     expect(chatModel.modelId).toBe('llama3.2');
   });
 
+  it('should create an extraction model backed by structured chat', async () => {
+    const client = new Ollama();
+    const chat = vi.spyOn(client, 'chat').mockResolvedValue({
+      model: 'llama3.2',
+      created_at: new Date(),
+      message: { role: 'assistant', content: '{"f0":"INV-2041","f1":null}' },
+      done: true,
+      done_reason: 'stop',
+      prompt_eval_count: 5,
+      eval_count: 3,
+    } as never);
+
+    const model = createOllama({ client }).extractionModel('llama3.2');
+    expect(model.provider).toBe('ollama.extraction');
+    expect(model.modelId).toBe('llama3.2');
+
+    const result = await model.doExtract({
+      state: [{ type: 'text', text: 'Invoice INV-2041.' }],
+      fields: {
+        invoice: { type: 'text', instructions: 'Invoice number' },
+        po: { type: 'text', instructions: 'Purchase order' },
+      },
+    });
+
+    expect(result.answers).toEqual({
+      invoice: { type: 'text', value: 'INV-2041' },
+      po: { type: 'text', value: null },
+    });
+    const request = chat.mock.calls[0]?.[0];
+    expect(request?.format).toMatchObject({ type: 'object' });
+    expect(request?.think).toBe(false);
+  });
+
+  it('should reject non-image files in extraction instead of dropping them', async () => {
+    const client = new Ollama();
+    const chat = vi.spyOn(client, 'chat').mockResolvedValue({
+      model: 'llama3.2',
+      created_at: new Date(),
+      message: { role: 'assistant', content: '{"f0":"INV-2041"}' },
+      done: true,
+      done_reason: 'stop',
+    } as never);
+    const model = createOllama({ client }).extractionModel('llama3.2');
+    const fields = {
+      invoice: { type: 'text', instructions: 'Invoice number' },
+    } as const;
+
+    await expect(
+      model.doExtract({
+        state: [
+          {
+            type: 'file',
+            mediaType: 'application/pdf',
+            data: { type: 'data', data: 'JVBERi0x' },
+          },
+        ],
+        fields,
+      }),
+    ).rejects.toThrow(/application\/pdf/);
+    expect(chat).not.toHaveBeenCalled();
+
+    await model.doExtract({
+      state: [
+        {
+          type: 'file',
+          mediaType: 'image/png',
+          data: { type: 'data', data: 'iVBORw0K' },
+        },
+      ],
+      fields,
+    });
+    const images = (chat.mock.calls[0]?.[0].messages ?? []).flatMap(
+      (message): unknown[] => message.images ?? [],
+    );
+    expect(images).toEqual(['iVBORw0K']);
+  });
+
   it('should create embedding model with existing client', () => {
     const existingClient = new Ollama({
       host: 'http://test-host:11434',
