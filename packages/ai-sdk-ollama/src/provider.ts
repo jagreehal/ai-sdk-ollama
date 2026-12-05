@@ -3,6 +3,7 @@ import {
   EmbeddingModelV4,
   RerankingModelV4,
   ProviderV4,
+  type Experimental_ExtractionModelV4 as ExtractionModelV4,
 } from '@ai-sdk/provider';
 import {
   Ollama,
@@ -11,7 +12,6 @@ import {
   type EmbedRequest,
   type Config,
 } from 'ollama';
-import { z } from 'zod';
 import type { OllamaClient } from './ollama-client';
 import { OllamaChatLanguageModel } from './models/chat-language-model';
 import { OllamaEmbeddingModel } from './models/embedding-model';
@@ -25,6 +25,7 @@ import {
 } from './models/embedding-reranking-model';
 import { OllamaImageModel } from './models/image-model';
 import { OllamaDecisionModel } from './models/decision-model';
+import { Experimental_ExtractionLanguageModel as ExtractionLanguageModel } from '@ai-sdk/provider-utils/experimental-extraction';
 import { OllamaSpeechModel } from './models/speech-model';
 import { ollamaTools } from './ollama-tools';
 import type { WebSearchToolOptions } from './tool/web-search';
@@ -170,6 +171,15 @@ export interface OllamaProvider extends ProviderV4 {
   evaluationModel(modelId: string): OllamaDecisionModel;
 
   /**
+   * Create an experimental typed field extraction model for the AI SDK's
+   * `experimental_extract`, backed by a chat model with structured outputs.
+   */
+  extractionModel(
+    modelId: string,
+    settings?: OllamaChatSettings,
+  ): ExtractionModelV4;
+
+  /**
    * Create a text-to-speech model (e.g. `phonon`) for the AI SDK's
    * `generateSpeech`. Requires Ollama 0.40.9+ on Apple Silicon.
    */
@@ -196,8 +206,14 @@ export interface OllamaProvider extends ProviderV4 {
 
 export interface OllamaChatSettings extends Pick<
   ChatRequest,
-  'keep_alive' | 'format' | 'tools' | 'think'
+  'keep_alive' | 'format' | 'tools'
 > {
+  /**
+   * Request reasoning. Levels need Ollama 0.17.7+ for models other than
+   * gpt-oss; `'max'` needs Ollama 0.22.0+.
+   */
+  think?: boolean | 'low' | 'medium' | 'high' | 'max';
+
   /**
    * Additional Ollama model parameters
    * This automatically includes ALL Ollama parameters including new ones like 'dimensions'
@@ -280,50 +296,14 @@ export interface OllamaEmbeddingSettings extends Pick<
   options?: Partial<Options>;
 }
 
-/**
- * Schema for validating Ollama provider options
- */
-export const ollamaProviderOptionsSchema = z.object({
-  /** Additional headers to include in requests */
-  headers: z.record(z.string(), z.string()).optional(),
-});
-
-/**
- * Options for configuring Ollama provider calls
- */
-export type OllamaProviderOptions = z.infer<typeof ollamaProviderOptionsSchema>;
-
-/**
- * Schema for validating Ollama chat provider options
- */
-export const ollamaChatProviderOptionsSchema =
-  ollamaProviderOptionsSchema.extend({
-    /** Enable structured output mode for object generation */
-    structuredOutputs: z.boolean().optional(),
-  });
-
-/**
- * Options for configuring Ollama chat model calls
- */
-export type OllamaChatProviderOptions = z.infer<
-  typeof ollamaChatProviderOptionsSchema
->;
-
-/**
- * Schema for validating Ollama embedding provider options
- */
-export const ollamaEmbeddingProviderOptionsSchema =
-  ollamaProviderOptionsSchema.extend({
-    /** Maximum number of embeddings to process in a single call */
-    maxEmbeddingsPerCall: z.number().optional(),
-  });
-
-/**
- * Options for configuring Ollama embedding model calls
- */
-export type OllamaEmbeddingProviderOptions = z.infer<
-  typeof ollamaEmbeddingProviderOptionsSchema
->;
+export {
+  ollamaProviderOptionsSchema,
+  ollamaChatProviderOptionsSchema,
+  ollamaEmbeddingProviderOptionsSchema,
+  type OllamaProviderOptions,
+  type OllamaChatProviderOptions,
+  type OllamaEmbeddingProviderOptions,
+} from './provider-options';
 
 /**
  * Type guard to check if an object is Headers-like (has entries method)
@@ -484,6 +464,11 @@ export function createOllama(
       provider: 'ollama.decision',
     });
   provider.evaluationModel = provider.decisionModel;
+  provider.extractionModel = (modelId: string, settings?: OllamaChatSettings) =>
+    new ExtractionLanguageModel({
+      model: createChatModel(modelId, settings),
+      provider: 'ollama.extraction',
+    });
   provider.speechModel = (modelId: string) =>
     new OllamaSpeechModel(modelId, {
       provider: 'ollama.speech',

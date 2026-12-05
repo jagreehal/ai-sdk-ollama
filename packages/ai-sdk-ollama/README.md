@@ -322,6 +322,13 @@ const { text } = await generateText({
   model,
   prompt: 'Write a haiku',
 });
+
+// Or per call, overriding the model setting
+await generateText({
+  model,
+  prompt: 'Write a haiku',
+  providerOptions: { ollama: { keepAlive: '1h' } },
+});
 ```
 
 **Accepted values:**
@@ -1011,6 +1018,25 @@ const { output: custom } = await generateText({
 });
 ```
 
+### Field Extraction (experimental)
+
+`ollama.extractionModel()` works with `experimental_extract` from `ai` 7.1+. It runs on any chat model through structured outputs. State accepts text, JSON and images. Ollama chat reads images only, so other file types throw `UnsupportedFunctionalityError`.
+
+```typescript
+import { experimental_extract } from 'ai';
+import { ollama } from 'ai-sdk-ollama';
+
+const { answers } = await experimental_extract({
+  model: ollama.extractionModel('qwen3.5:4b'),
+  state: 'Invoice INV-2041 from Acme. Total due $1,250.00 by March 3.',
+  fields: {
+    invoiceNumber: { type: 'text', instructions: 'The invoice number' },
+    total: { type: 'number', instructions: 'Total amount due', decimals: 2 },
+    dueDate: { type: 'date', instructions: 'Payment due date' },
+  },
+});
+```
+
 ### Reasoning Support
 
 Use `think` to request reasoning generation from models that support it. Returned `message.thinking` is exposed as AI SDK reasoning, separately from final text, in both generation results and streams (including terminal chunks).
@@ -1040,6 +1066,23 @@ const { text: noReasoningText } = await generateText({
 });
 console.log('Answer:', noReasoningText);
 ```
+
+`think` also accepts a level: `'low'`, `'medium'`, `'high'` or `'max'`. Levels need Ollama 0.17.7+ for models other than gpt-oss, and `'max'` needs 0.22.0+. On older servers, pass `think: true`. Each model decides what a level does, and some treat every level as `true`.
+
+```typescript
+// Per call, overriding the model setting
+await generateText({
+  model,
+  prompt: 'Prove there are infinitely many primes',
+  providerOptions: { ollama: { think: 'max' } },
+});
+
+// The AI SDK's portable `reasoning` option maps to a level:
+// none → false, minimal/low → 'low', medium → 'medium', high → 'high', xhigh → 'max'
+await generateText({ model, prompt: '...', reasoning: 'xhigh' });
+```
+
+Precedence: `providerOptions.ollama.think`, then `reasoning`, then the model's `think` setting.
 
 `think` controls the request, not filtering of the response. If the server returns thinking with `think` omitted or `false`, the adapter still preserves it as reasoning; it does not turn it into final text. If no thinking is returned, no reasoning content is added.
 

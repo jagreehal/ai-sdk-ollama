@@ -1,4 +1,8 @@
-import { LanguageModelV4Prompt, SharedV4FileData } from '@ai-sdk/provider';
+import {
+  LanguageModelV4Prompt,
+  SharedV4FileData,
+  UnsupportedFunctionalityError,
+} from '@ai-sdk/provider';
 import { Message as OllamaMessage } from 'ollama';
 
 import { parseToolArguments } from './tool-calling-reliability';
@@ -51,10 +55,16 @@ function normalizeImageDataForOllama(
   return null;
 }
 
-/**
- * Enhanced message conversion that supports all Ollama capabilities
- * and handles edge cases better than the referenced implementation
- */
+/** Ollama chat accepts image files only. */
+function assertImage(mediaType: string): void {
+  if (!mediaType.startsWith('image/')) {
+    throw new UnsupportedFunctionalityError({
+      functionality: `file media type ${mediaType} (Ollama chat accepts only images)`,
+    });
+  }
+}
+
+/** Convert an AI SDK prompt to Ollama chat messages. */
 export function convertToOllamaChatMessages(
   prompt: LanguageModelV4Prompt,
 ): OllamaMessage[] {
@@ -88,8 +98,10 @@ export function convertToOllamaChatMessages(
               (part): part is Extract<typeof part, { type: 'file' }> =>
                 part.type === 'file',
             )
-            .filter((part) => part.mediaType?.startsWith('image/') ?? false)
-            .map((part) => normalizeImageDataForOllama(part.data))
+            .map((part) => {
+              assertImage(part.mediaType);
+              return normalizeImageDataForOllama(part.data);
+            })
             .filter((img): img is string => img !== null);
 
           messages.push({
@@ -180,10 +192,9 @@ export function convertToOllamaChatMessages(
                   // / `file-data` tool-result outputs into a single `file` part
                   // carrying a tagged `SharedV4FileData` payload.
                   case 'file': {
-                    if (item.mediaType?.startsWith('image')) {
-                      const normalized = normalizeImageDataForOllama(item.data);
-                      if (normalized) imageParts.push(normalized);
-                    }
+                    assertImage(item.mediaType);
+                    const normalized = normalizeImageDataForOllama(item.data);
+                    if (normalized) imageParts.push(normalized);
                     break;
                   }
                 }

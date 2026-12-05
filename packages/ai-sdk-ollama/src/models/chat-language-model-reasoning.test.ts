@@ -171,3 +171,51 @@ describe('returned reasoning', () => {
     },
   );
 });
+
+describe('think request value', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  async function sentRequest(
+    settings: Parameters<typeof createModel>[0],
+    callOptions: Partial<LanguageModelV4CallOptions>,
+  ) {
+    vi.mocked(mockChat).mockResolvedValueOnce(response('4', ''));
+    await createModel(settings).doGenerate({ ...options, ...callOptions });
+    return vi.mocked(mockChat).mock.calls[0]?.[0];
+  }
+
+  it.each([
+    ['none', false],
+    ['minimal', 'low'],
+    ['low', 'low'],
+    ['medium', 'medium'],
+    ['high', 'high'],
+    ['xhigh', 'max'],
+    ['provider-default', true],
+  ] as const)('maps reasoning=%s to think=%j', async (reasoning, think) => {
+    const request = await sentRequest({ think: true }, { reasoning });
+    expect(request?.think).toBe(think);
+  });
+
+  it('lets providerOptions.ollama.think win over reasoning and settings', async () => {
+    const request = await sentRequest(
+      { think: false },
+      { reasoning: 'low', providerOptions: { ollama: { think: 'max' } } },
+    );
+    expect(request?.think).toBe('max');
+  });
+
+  it('sends providerOptions.ollama.keepAlive as keep_alive', async () => {
+    const request = await sentRequest(
+      { keep_alive: '5m' },
+      { providerOptions: { ollama: { keepAlive: 0 } } },
+    );
+    expect(request?.keep_alive).toBe(0);
+  });
+
+  it('rejects an unknown think level', async () => {
+    await expect(
+      sentRequest({}, { providerOptions: { ollama: { think: 'huge' } } }),
+    ).rejects.toThrow(/providerOptions\.ollama/);
+  });
+});

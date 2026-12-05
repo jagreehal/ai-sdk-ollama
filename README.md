@@ -466,6 +466,26 @@ answers.refund.probability; // P(true), e.g. 0.99
 answers.urgency.score; // 0 to 2, e.g. 0.8
 ```
 
+### Field Extraction
+
+`ollama.extractionModel()` pulls typed fields out of text, JSON or images with `experimental_extract`, using any chat model.
+
+```typescript
+import { experimental_extract as extract } from 'ai';
+import { ollama } from 'ai-sdk-ollama';
+
+const { answers } = await extract({
+  model: ollama.extractionModel('qwen3.5:4b'),
+  state: 'Invoice INV-2041 from Acme. Total due $1,250.00 by March 3.',
+  fields: {
+    invoiceNumber: { type: 'text', instructions: 'The invoice number' },
+    total: { type: 'number', instructions: 'Total amount due', decimals: 2 },
+  },
+});
+
+answers.total.value; // 1250
+```
+
 ### Middleware System
 
 ```typescript

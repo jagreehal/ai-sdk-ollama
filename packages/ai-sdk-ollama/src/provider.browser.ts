@@ -14,6 +14,7 @@ import {
 import { OllamaImageModel } from './models/image-model';
 import { OllamaSpeechModel } from './models/speech-model';
 import { OllamaDecisionModel } from './models/decision-model';
+import { Experimental_ExtractionLanguageModel as ExtractionLanguageModel } from '@ai-sdk/provider-utils/experimental-extraction';
 import { ollamaTools } from './ollama-tools';
 
 // Re-export all the types
@@ -194,6 +195,11 @@ export function createOllama(
       provider: 'ollama.decision',
     });
   provider.evaluationModel = provider.decisionModel;
+  provider.extractionModel = (modelId: string, settings?: OllamaChatSettings) =>
+    new ExtractionLanguageModel({
+      model: createChatModel(modelId, settings),
+      provider: 'ollama.extraction',
+    });
   provider.speechModel = (modelId: string) =>
     new OllamaSpeechModel(modelId, {
       provider: 'ollama.speech',

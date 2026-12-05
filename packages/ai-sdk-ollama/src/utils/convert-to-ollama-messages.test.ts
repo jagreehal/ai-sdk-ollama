@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { convertToOllamaChatMessages } from './convert-to-ollama-messages';
-import { LanguageModelV4Prompt } from '@ai-sdk/provider';
+import {
+  LanguageModelV4Prompt,
+  UnsupportedFunctionalityError,
+} from '@ai-sdk/provider';
 
 describe('convertToOllamaChatMessages', () => {
   describe('system messages', () => {
@@ -946,6 +949,43 @@ describe('convertToOllamaChatMessages', () => {
       role: 'user',
       content: '',
       images: ['https://example.com/image.jpg'],
+    });
+  });
+
+  describe('non-image files', () => {
+    const pdf = {
+      type: 'file' as const,
+      mediaType: 'application/pdf',
+      data: { type: 'data' as const, data: 'JVBERi0x' },
+    };
+
+    it('rejects a PDF in a user message instead of dropping it', () => {
+      expect(() =>
+        convertToOllamaChatMessages([
+          {
+            role: 'user',
+            content: [{ type: 'text', text: 'Summarise this' }, pdf],
+          },
+        ]),
+      ).toThrow(UnsupportedFunctionalityError);
+    });
+
+    it('rejects a PDF in a tool result instead of dropping it', () => {
+      expect(() =>
+        convertToOllamaChatMessages([
+          {
+            role: 'tool',
+            content: [
+              {
+                type: 'tool-result',
+                toolCallId: 'call-1',
+                toolName: 'fetchDoc',
+                output: { type: 'content', value: [pdf] },
+              },
+            ],
+          },
+        ]),
+      ).toThrow(/application\/pdf/);
     });
   });
 });

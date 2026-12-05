@@ -10,6 +10,7 @@ This directory contains comprehensive integration tests for the Ollama AI SDK. T
    - `llava` - For multimodal (image) testing
    - `nomic-embed-text` - For embedding and batch embedding tests
    - `nimble` - For decision model (`experimental_decide`) tests
+   - `qwen3:0.6b` - For `think` level tests
 
 ## Running the Tests
 
@@ -280,6 +281,7 @@ Pull these models in Ollama before running tests:
 ollama pull llama3.2
 ollama pull llava
 ollama pull nomic-embed-text
+ollama pull qwen3:0.6b
 ```
 
 ### Starting Ollama
