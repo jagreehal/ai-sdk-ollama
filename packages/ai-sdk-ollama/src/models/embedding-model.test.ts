@@ -101,6 +101,27 @@ describe('OllamaEmbeddingModel', () => {
       expect(mockEmbed).toHaveBeenCalledTimes(3);
     });
 
+    it('should forward call-level dimensions over model settings', async () => {
+      const modelWithSettings = new OllamaEmbeddingModel(
+        'nomic-embed-text',
+        { dimensions: 512 },
+        { client: mockOllamaClient, provider: 'ollama' },
+      );
+      vi.mocked(mockEmbed).mockResolvedValueOnce({
+        model: 'nomic-embed-text',
+        embeddings: [[0.1, 0.2]],
+      });
+
+      await modelWithSettings.doEmbed({
+        values: ['Hello world'],
+        dimensions: 2,
+      });
+
+      expect(mockEmbed).toHaveBeenCalledWith(
+        expect.objectContaining({ dimensions: 2 }),
+      );
+    });
+
     it('should handle empty values array', async () => {
       const result = await model.doEmbed({
         values: [],

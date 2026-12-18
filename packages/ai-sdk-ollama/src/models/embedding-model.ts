@@ -35,6 +35,7 @@ export class OllamaEmbeddingModel implements EmbeddingModelV4 {
 
   async doEmbed(parameters: {
     values: string[];
+    dimensions?: number;
     abortSignal?: AbortSignal;
     providerOptions?: SharedV4ProviderOptions;
     headers?: Record<string, string | undefined>;
@@ -45,7 +46,8 @@ export class OllamaEmbeddingModel implements EmbeddingModelV4 {
     response?: { headers?: Record<string, string>; body?: unknown };
     warnings: SharedV4Warning[];
   }> {
-    const { values, abortSignal } = parameters;
+    const { values, dimensions, abortSignal } = parameters;
+    const effectiveDimensions = dimensions ?? this.settings.dimensions;
     if (values.length > this.maxEmbeddingsPerCall) {
       throw new OllamaError({
         message: `Too many values to embed. Maximum: ${this.maxEmbeddingsPerCall}, Received: ${values.length}`,
@@ -73,8 +75,8 @@ export class OllamaEmbeddingModel implements EmbeddingModelV4 {
           model: this.modelId,
           input: value,
           options: this.settings.options,
-          ...(this.settings.dimensions !== undefined && {
-            dimensions: this.settings.dimensions,
+          ...(effectiveDimensions !== undefined && {
+            dimensions: effectiveDimensions,
           }),
           ...(this.settings.truncate !== undefined && {
             truncate: this.settings.truncate,
