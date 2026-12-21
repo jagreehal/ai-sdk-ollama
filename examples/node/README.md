@@ -335,7 +335,7 @@ This example demonstrates advanced search agent patterns with multi-turn interac
 npx tsx examples/ollama-web-search-examples.ts [basic|agent|fetch|error|all]
 ```
 
-**Note**: Web search examples require an Ollama API key. Get yours from [ollama.com/account](https://ollama.com/account)
+**Note**: Web search examples require an Ollama API key. Get yours from [ollama.com/settings/keys](https://ollama.com/settings/keys)
 
 ## Key Features Demonstrated
 
