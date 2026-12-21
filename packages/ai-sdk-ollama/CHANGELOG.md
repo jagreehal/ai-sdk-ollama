@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.7.2
+
+### Patch Changes
+
+- 7bdb140: Fix the Ollama API key link in the README (`ollama.com/account` now returns 404; use `ollama.com/settings/keys`).
+
 ## 4.7.1
 
 ### Patch Changes
