@@ -173,7 +173,7 @@ const { text: research } = await generateText({
 # Set your API key
 export OLLAMA_API_KEY="your_api_key_here"
 
-# Get your API key from: https://ollama.com/account
+# Get your API key from: https://ollama.com/settings/keys
 
 # Run web search examples
 npx tsx examples/node/src/web-search-ai-sdk-ollama.ts basic    # Run basic example only
