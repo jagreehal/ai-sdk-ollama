@@ -1039,7 +1039,7 @@ const { answers } = await experimental_extract({
 
 ### Reasoning Support
 
-Use `think` to request reasoning generation from models that support it. Returned `message.thinking` is exposed as AI SDK reasoning, separately from final text, in both generation results and streams (including terminal chunks).
+Use `think` to request reasoning generation from models that support it. Returned `message.thinking` is exposed as AI SDK reasoning, separately from final text, in both generation results and streams (including terminal chunks). Reasoning in earlier assistant messages goes back to Ollama as `message.thinking`.
 
 ```typescript
 import { ollama } from 'ai-sdk-ollama';

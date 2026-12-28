@@ -115,6 +115,7 @@ export function convertToOllamaChatMessages(
 
       case 'assistant': {
         let content: string;
+        let thinking: string | undefined;
         const toolCalls: Array<{
           id?: string;
           type: 'function';
@@ -128,18 +129,16 @@ export function convertToOllamaChatMessages(
           content = message.content;
         } else {
           // Enhanced content handling with proper tool call support
-          const textParts = message.content
+          content = message.content
             .filter((part) => part.type === 'text')
             .map((part) => part.text)
             .join('');
 
-          const reasoningParts = message.content
+          // Ollama takes earlier reasoning in `thinking`, apart from `content`
+          thinking = message.content
             .filter((part) => part.type === 'reasoning')
             .map((part) => part.text)
             .join('\n');
-
-          // Combine text and reasoning
-          content = [textParts, reasoningParts].filter(Boolean).join('\n');
 
           // Handle tool calls properly - Ollama DOES support native tool calls
           for (const part of message.content) {
@@ -163,6 +162,7 @@ export function convertToOllamaChatMessages(
         messages.push({
           role: 'assistant',
           content: content || '', // Ensure content is never undefined
+          thinking: thinking || undefined,
           tool_calls: toolCalls.length > 0 ? toolCalls : undefined,
         });
         break;
