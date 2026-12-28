@@ -874,8 +874,42 @@ describe('convertToOllamaChatMessages', () => {
     expect(result).toHaveLength(1);
     expect(result[0]).toEqual({
       role: 'assistant',
-      content: 'The answer is 42.\nLet me think about this step by step.',
+      content: 'The answer is 42.',
+      thinking: 'Let me think about this step by step.',
     });
+  });
+
+  it('should keep reasoning out of the content of a tool call turn', () => {
+    const result = convertToOllamaChatMessages([
+      {
+        role: 'assistant',
+        content: [
+          { type: 'reasoning', text: 'I need the weather.' },
+          { type: 'reasoning', text: 'London is the city.' },
+          {
+            type: 'tool-call',
+            toolCallId: 'call1',
+            toolName: 'weather',
+            input: { city: 'London' },
+          },
+        ],
+      },
+    ]);
+
+    expect(result).toEqual([
+      {
+        role: 'assistant',
+        content: '',
+        thinking: 'I need the weather.\nLondon is the city.',
+        tool_calls: [
+          {
+            id: 'call1',
+            type: 'function',
+            function: { name: 'weather', arguments: { city: 'London' } },
+          },
+        ],
+      },
+    ]);
   });
 
   it('should handle tool message with multi-part content', () => {
