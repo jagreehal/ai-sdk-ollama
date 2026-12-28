@@ -11,7 +11,7 @@ async function main() {
     prompt: 'What is 2 + 2? Think step by step.',
   });
 
-  for await (const part of result.fullStream) {
+  for await (const part of result.stream) {
     console.log(`[${part.type}]`, 'delta' in part ? part.delta : '');
   }
 

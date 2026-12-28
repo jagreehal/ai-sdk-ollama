@@ -27,7 +27,7 @@ import {
   readMCPAppResource,
   fingerprintMCPAppResource,
 } from '@ai-sdk/mcp';
-import { Experimental_StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
+import { StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
 import { model } from './model';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,7 +49,7 @@ async function main() {
     const serverPath = path.join(__dirname, 'mcp-apps-server.mjs');
 
     client = await createMCPClient({
-      transport: new Experimental_StdioMCPTransport({
+      transport: new StdioMCPTransport({
         command: 'node',
         args: [serverPath],
       }),

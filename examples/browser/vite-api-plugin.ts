@@ -1,6 +1,10 @@
 import { Plugin } from 'vite';
 import { createOllama, streamText } from 'ai-sdk-ollama';
-import { convertToModelMessages } from 'ai';
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  toUIMessageStream,
+} from 'ai';
 import {
   createMCPClient,
   mcpAppClientCapabilities,
@@ -9,7 +13,7 @@ import {
   type MCPClient,
   type ListToolsResult,
 } from '@ai-sdk/mcp';
-import { Experimental_StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
+import { StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -81,7 +85,7 @@ export function apiPlugin(): Plugin {
     );
 
     mcpClient = await createMCPClient({
-      transport: new Experimental_StdioMCPTransport({
+      transport: new StdioMCPTransport({
         command: 'node',
         args: [serverPath],
       }),
@@ -198,11 +202,16 @@ export function apiPlugin(): Plugin {
               model: ollama(model),
               messages: await convertToModelMessages(messages),
               tools: mcpTools as Parameters<typeof streamText>[0]['tools'],
-              system:
+              instructions:
                 'You are a helpful assistant. When the user asks for a dashboard, use the showDashboard tool.',
             });
 
-            const response = result.toUIMessageStreamResponse();
+            const response = createUIMessageStreamResponse({
+              stream: toUIMessageStream({
+                stream: result.stream,
+                tools: mcpTools as Parameters<typeof streamText>[0]['tools'],
+              }),
+            });
 
             res.writeHead(
               response.status,

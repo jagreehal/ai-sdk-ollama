@@ -24,13 +24,13 @@ import { MODELS } from './model';
 const model = ollama(MODELS.QWEN_3_5);
 
 async function generateWith(reasoning: 'none' | 'low' | 'high') {
-  const { text, reasoningText } = await generateText({
+  const { text, finalStep } = await generateText({
     model,
     reasoning,
     prompt: 'What is 12 * 13? Reply with just the number.',
   });
   console.log(
-    `  reasoning='${reasoning}' → reasoning chars: ${(reasoningText ?? '').length}, answer: ${text.replace(/\s+/g, ' ').trim().slice(0, 40)}`,
+    `  reasoning='${reasoning}' → reasoning chars: ${(finalStep.reasoningText ?? '').length}, answer: ${text.replace(/\s+/g, ' ').trim().slice(0, 40)}`,
   );
 }
 
@@ -51,7 +51,7 @@ async function main() {
   });
 
   let reasoningChars = 0;
-  for await (const part of stream.fullStream) {
+  for await (const part of stream.stream) {
     if (part.type === 'reasoning-delta') reasoningChars += part.text.length;
   }
   console.log(`  streamed reasoning chars: ${reasoningChars}`);

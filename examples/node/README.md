@@ -1,6 +1,6 @@
-# AI SDK v5+ Ollama Provider Examples
+# AI SDK Ollama Provider Examples
 
-This directory contains examples demonstrating various features of the ai-sdk-ollama provider for AI SDK v5+.
+This directory contains examples demonstrating various features of the ai-sdk-ollama provider for the AI SDK.
 
 ## Prerequisites
 
@@ -24,8 +24,9 @@ This directory contains examples demonstrating various features of the ai-sdk-ol
 # From repo root
 pnpm install
 
-# Run any example directly with tsx
-npx tsx examples/[example-name].ts
+# Run any example from this directory
+cd examples/node
+npx tsx src/[example-name].ts
 ```
 
 ## 🆕 **AI SDK v7 Features**
@@ -117,35 +118,34 @@ This example demonstrates the essential features to get you started quickly
 - Custom model settings
 
 ```bash
-npx tsx examples/basic-chat.ts
+npx tsx src/basic-chat.ts
 ```
 
 ### **dual-parameter-example.ts** - Key Feature Demo
 
 This example explains the unique dual parameter architecture
 
-- AI SDK v5+ standard parameters (cross-provider compatible)
+- AI SDK standard parameters (cross-provider compatible)
 - Native Ollama options (advanced control)
 - Hybrid approach combining both
 - Future compatibility demonstration
 
 ```bash
-npx tsx examples/dual-parameter-example.ts
+npx tsx src/dual-parameter-example.ts
 ```
 
 ## 🔧 **Advanced Features**
 
-### **tool-calling-example.ts** - Tool Integration
+### **simple-tool-test.ts** - Tool Integration
 
 This example demonstrates tool calling with Ollama models
 
-- Single tool usage (weather API)
-- Multiple tools in one request
-- Tool choice control (auto, required, none)
-- Type-safe tool definitions with Zod schemas
+- Single tool usage (weather lookup)
+- The same prompt on `llama3.2` and `gpt-oss:20b`
+- Type-safe tool definition with a Zod schema
 
 ```bash
-npx tsx examples/tool-calling-example.ts
+npx tsx src/simple-tool-test.ts
 ```
 
 ### **test-enhanced-structured-output.ts** - Advanced Tool + Structured Output
@@ -158,12 +158,12 @@ This example demonstrates the `enableToolsWithStructuredOutput` feature
 - Real data from tools used in structured output
 
 ```bash
-npx tsx examples/test-enhanced-structured-output.ts
+npx tsx src/test-enhanced-structured-output.ts
 ```
 
 ### **image-handling-example.ts** - Image Processing
 
-This example demonstrates image handling capabilities with AI SDK v5 format
+This example demonstrates image handling capabilities with the AI SDK
 
 - Images from URLs
 - Base64 encoded images
@@ -173,7 +173,7 @@ This example demonstrates image handling capabilities with AI SDK v5 format
 - Mixed content types (text + image + text)
 
 ```bash
-npx tsx examples/image-handling-example.ts
+npx tsx src/image-handling-example.ts
 ```
 
 ### **image-generation-example.ts** - Image Generation (Experimental)
@@ -201,7 +201,7 @@ This example covers streaming fundamentals for real-time applications
 - Performance optimization
 
 ```bash
-npx tsx examples/streaming-simple-test.ts
+npx tsx src/streaming-simple-test.ts
 ```
 
 ### **streaming-comprehensive.ts** - Advanced Streaming
@@ -214,23 +214,23 @@ This example shows comprehensive streaming with all available features
 - Object streaming (JSON)
 
 ```bash
-npx tsx examples/streaming-comprehensive.ts
+npx tsx src/streaming-comprehensive.ts
 ```
 
-### **reasoning-example.ts** - Reasoning Support (DeepSeek-R1)
+### **reasoning-example.ts** - Reasoning Support
 
-This example demonstrates reasoning (chain-of-thought) capabilities with DeepSeek-R1 models
+This example demonstrates reasoning (chain-of-thought) capabilities with `gpt-oss:20b-cloud`
 
 - Mathematical reasoning with verification
 - Logic puzzles with step-by-step deduction
 - Code verification and analysis
 - Comparison with reasoning disabled
-- Shows how DeepSeek-R1 includes `<think>` tags in output
+- Prints `finalStep.reasoningText` alongside the answer
 
-**Required model**: Install with `ollama pull deepseek-r1:7b`
+**Required model**: `gpt-oss:20b-cloud` (an Ollama cloud model; run `ollama signin` first)
 
 ```bash
-npx tsx examples/reasoning-example.ts
+npx tsx src/reasoning-example.ts
 ```
 
 ### **reasoning-example-simple.ts** - Simple Reasoning Demo
@@ -242,22 +242,7 @@ A simplified example focusing on the core reasoning feature
 - Minimal setup for quick testing
 
 ```bash
-npx tsx examples/reasoning-example-simple.ts
-```
-
-## 🧠 **Intelligent Features**
-
-### **model-capabilities-demo.ts** - Model Capability Detection
-
-This example demonstrates automatic model capability detection
-
-- Model capability detection
-- Intelligent warnings and suggestions
-- Graceful handling of unsupported features
-- Model recommendations for different use cases
-
-```bash
-npx tsx examples/model-capabilities-demo.ts
+npx tsx src/reasoning-example-simple.ts
 ```
 
 ## 🔍 **Specialized Examples**
@@ -271,7 +256,7 @@ This example shows how to generate embeddings for semantic search
 - Dimension verification
 
 ```bash
-npx tsx examples/embedding-example.ts
+npx tsx src/embedding-example.ts
 ```
 
 ### **existing-client-example.ts** - Using Existing Ollama Client
@@ -284,16 +269,17 @@ This example demonstrates how to use an existing Ollama client instance with the
 - Model listing and information retrieval
 
 ```bash
-npx tsx examples/existing-client-example.ts
+npx tsx src/existing-client-example.ts
 ```
 
 ## 🌐 **Web Search Examples**
 
-### **web-search-example.ts** - AI SDK Web Search Integration
+### **web-search-ai-sdk-ollama.ts** - AI SDK Web Search Integration
 
 This example demonstrates how to use Ollama's web search capabilities with the AI SDK
 
 - Basic web search for current information
+- Fetching a specific URL
 - Combining web search and web fetch
 - Streaming with web search
 - Error handling and fallback behavior
@@ -302,37 +288,7 @@ This example demonstrates how to use Ollama's web search capabilities with the A
 **Prerequisites**: Set `OLLAMA_API_KEY` environment variable
 
 ```bash
-npx tsx examples/web-search-example.ts [basic|combined|streaming|error]
-```
-
-### **simple-web-search-examples.ts** - Direct Ollama Web Search
-
-This example provides direct implementations matching the official Ollama web search blog post patterns
-
-- Basic web search (exact match to blog post)
-- Web fetch for specific URLs
-- Simple search agent pattern
-- Direct Ollama JavaScript library usage
-
-**Prerequisites**: Set `OLLAMA_API_KEY` environment variable
-
-```bash
-npx tsx examples/simple-web-search-examples.ts [basic|fetch|agent|all]
-```
-
-### **ollama-web-search-examples.ts** - Advanced Search Agent
-
-This example demonstrates advanced search agent patterns with multi-turn interactions
-
-- Multi-turn search agent conversations
-- Tool integration with web search and fetch
-- Error handling and graceful degradation
-- Complex reasoning with search results
-
-**Prerequisites**: Set `OLLAMA_API_KEY` environment variable
-
-```bash
-npx tsx examples/ollama-web-search-examples.ts [basic|agent|fetch|error|all]
+npx tsx src/web-search-ai-sdk-ollama.ts [basic|fetch|combined|streaming|error]
 ```
 
 **Note**: Web search examples require an Ollama API key. Get yours from [ollama.com/settings/keys](https://ollama.com/settings/keys)
@@ -343,7 +299,7 @@ npx tsx examples/ollama-web-search-examples.ts [basic|agent|fetch|error|all]
 
 The provider supports parameters in two ways:
 
-1. **AI SDK v5+ Standard Parameters** - For cross-provider compatibility:
+1. **AI SDK Standard Parameters** - For cross-provider compatibility:
 
    ```typescript
    generateText({
@@ -394,7 +350,7 @@ ollama serve
 If port 11434 is in use, set a custom URL:
 
 ```typescript
-import { createOllama } from '../src';
+import { createOllama } from 'ai-sdk-ollama';
 
 const ollama = createOllama({
   baseURL: 'http://localhost:11435',

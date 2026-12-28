@@ -18,14 +18,14 @@ async function report(label: string, think?: boolean) {
   const model = ollama(MODEL, think === undefined ? {} : { think });
 
   const generated = await generateText({ model, prompt: PROMPT });
-  const reasoning = generated.reasoning
+  const reasoning = generated.finalStep.reasoning
     .map((part) => (part.type === 'reasoning' ? part.text : ''))
     .join('')
     .trim();
 
   let streamedReasoning = '';
   const stream = streamText({ model, prompt: PROMPT });
-  for await (const part of stream.fullStream) {
+  for await (const part of stream.stream) {
     if (part.type === 'reasoning-delta') streamedReasoning += part.text;
   }
 

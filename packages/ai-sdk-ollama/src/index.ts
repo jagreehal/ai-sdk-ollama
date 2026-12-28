@@ -109,10 +109,12 @@ export {
 // Re-export agent from official AI SDK
 export {
   ToolLoopAgent,
+  isStepCount,
   stepCountIs,
   hasToolCall,
   type ToolLoopAgentSettings,
-  // Renamed in AI SDK v7: the agent now reuses the generateText callbacks.
+  type GenerateTextOnEndCallback,
+  type GenerateTextOnStepEndCallback,
   type GenerateTextOnFinishCallback,
   type GenerateTextOnStepFinishCallback,
   type Agent,

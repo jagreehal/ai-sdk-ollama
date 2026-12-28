@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import {
   useChat,
-  experimental_MCPAppRenderer as MCPAppRenderer,
+  MCPAppRenderer,
   type MCPAppBridgeHandlers,
   type MCPAppMetadata,
   type MCPAppResource,
@@ -83,7 +83,7 @@ export default function App() {
     setInput(e.target.value);
   };
 
-  const handleSubmit = (_message: any, e: React.FormEvent) => {
+  const handleSubmit = (_message: any, e: React.SubmitEvent) => {
     e.preventDefault();
     if (!input.trim() || !selectedModel) return;
     

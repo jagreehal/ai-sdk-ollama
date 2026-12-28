@@ -322,11 +322,11 @@ console.log(output);
 import { generateText } from 'ai';
 import { ollama } from 'ai-sdk-ollama';
 import { createMCPClient } from '@ai-sdk/mcp';
-import { Experimental_StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
+import { StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
 
 // Connect to MCP server (stdio transport)
 const mcpClient = await createMCPClient({
-  transport: new Experimental_StdioMCPTransport({
+  transport: new StdioMCPTransport({
     command: 'path/to/mcp-server',
     args: [], // Optional arguments
   }),
@@ -359,7 +359,7 @@ npm install @ai-sdk/mcp
 
 See the [MCP Tools documentation](https://ai-sdk.dev/cookbook/next/mcp-tools#mcp-tools) for OAuth, resources, prompts, and elicitation support.
 
-**MCP Apps**: The provider also works with [MCP Apps](https://ai-sdk.dev/docs/ai-sdk-core/mcp-apps) — tools that declare `ui://` HTML resources rendered in a sandboxed iframe. See [`examples/node/src/mcp-apps-example.ts`](./examples/node/src/mcp-apps-example.ts) for the host flow and the [browser example](./examples/browser) for an interactive demo with `experimental_MCPAppRenderer`.
+**MCP Apps**: The provider also works with [MCP Apps](https://ai-sdk.dev/docs/ai-sdk-core/mcp-apps) — tools that declare `ui://` HTML resources rendered in a sandboxed iframe. See [`examples/node/src/mcp-apps-example.ts`](./examples/node/src/mcp-apps-example.ts) for the host flow and the [browser example](./examples/browser) for an interactive demo with `MCPAppRenderer`.
 
 ### Browser Usage
 
@@ -524,7 +524,7 @@ const enhancedModel = wrapLanguageModel({
 
 ```typescript
 import { ollama } from 'ai-sdk-ollama';
-import { ToolLoopAgent, stepCountIs, hasToolCall } from 'ai';
+import { ToolLoopAgent, isStepCount, hasToolCall } from 'ai';
 import { tool } from 'ai';
 import { z } from 'zod';
 
@@ -543,9 +543,9 @@ const agent = new ToolLoopAgent({
       execute: async ({ summary }) => ({ completed: true, summary }),
     }),
   },
-  stopWhen: [stepCountIs(10), hasToolCall('done')],
-  onStepFinish: (step, index) =>
-    console.log(`Step ${index + 1}:`, step.finishReason),
+  stopWhen: [isStepCount(10), hasToolCall('done')],
+  onStepEnd: (step) =>
+    console.log(`Step ${step.stepNumber + 1}:`, step.finishReason),
 });
 
 const result = await agent.generate({
@@ -618,7 +618,7 @@ npx tsx examples/node/src/v6-reranking-example.ts      # Document reranking
 npx tsx examples/node/src/smooth-stream-example.ts     # Smooth chunked streaming
 npx tsx examples/node/src/middleware-example.ts        # Middleware system
 npx tsx examples/node/src/tool-loop-agent-example.ts   # Autonomous tool agents
-npx tsx examples/node/src/v6-tool-approval-example.ts # Tool execution approval (AI SDK v6)
+npx tsx examples/node/src/tool-approval-example.ts    # Tool execution approval
 npx tsx examples/node/src/v6-structured-output-example.ts # Structured output + tools (AI SDK v6)
 npx tsx examples/node/src/v6-agent-example.ts         # Advanced agent patterns (AI SDK v6)
 npx tsx examples/node/src/json-repair-example.ts      # JSON repair and objectGenerationOptions

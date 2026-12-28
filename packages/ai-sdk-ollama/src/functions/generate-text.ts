@@ -7,7 +7,7 @@
 import type { Context } from '@ai-sdk/provider-utils';
 import {
   generateText as _generateText,
-  stepCountIs,
+  isStepCount,
   type GenerateTextResult,
   type LanguageModelUsage,
   type OutputInterface,
@@ -185,6 +185,8 @@ export async function generateText(
         phase2OptionsWithPrompt as Parameters<typeof _generateText>[0],
       );
 
+      const usage = addUsage(toolResult.usage, structuredResult.usage);
+
       // Merge tool metadata into structured result (without mutating readonly getters)
       const enhancedResult = resultWithOverrides(structuredResult, {
         toolCalls: toolResult.toolCalls,
@@ -193,11 +195,8 @@ export async function generateText(
         dynamicToolCalls: toolResult.dynamicToolCalls,
         staticToolResults: toolResult.staticToolResults,
         dynamicToolResults: toolResult.dynamicToolResults,
-        usage: addUsage(toolResult.usage, structuredResult.usage),
-        totalUsage: addUsage(
-          toolResult.totalUsage,
-          structuredResult.totalUsage,
-        ),
+        usage,
+        totalUsage: usage,
       } as Partial<typeof structuredResult>);
 
       return enhancedResult;
@@ -207,7 +206,7 @@ export async function generateText(
   const baseOptions = generateTextOptions as BaseOptions;
   const result = await _generateText({
     ...baseOptions,
-    stopWhen: baseOptions.stopWhen ?? (hasTools ? stepCountIs(5) : undefined),
+    stopWhen: baseOptions.stopWhen ?? (hasTools ? isStepCount(5) : undefined),
     prepareStep: prepareStepFor(baseOptions),
   } as BaseOptions);
 
@@ -226,14 +225,15 @@ export async function generateText(
 
   // Every attempt is a paid model call, so each counts, accepted or not.
   let attemptsUsage: LanguageModelUsage | undefined;
-  const withAttemptsUsage = (overrides: Partial<typeof result>) =>
-    attemptsUsage
-      ? resultWithOverrides(result, {
-          ...overrides,
-          usage: addUsage(result.usage, attemptsUsage),
-          totalUsage: addUsage(result.totalUsage, attemptsUsage),
-        })
-      : result;
+  const withAttemptsUsage = (overrides: Partial<typeof result>) => {
+    if (!attemptsUsage) return result;
+    const usage = addUsage(result.usage, attemptsUsage);
+    return resultWithOverrides(result, {
+      ...overrides,
+      usage,
+      totalUsage: usage,
+    });
+  };
 
   for (let attempt = 1; attempt <= maxSynthesisAttempts; attempt++) {
     try {

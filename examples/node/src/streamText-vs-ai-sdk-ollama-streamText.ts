@@ -13,7 +13,7 @@
  */
 
 import { ollama, streamText as streamTextOllama } from 'ai-sdk-ollama';
-import { streamText, tool, stepCountIs, type ToolSet } from 'ai';
+import { streamText, tool, isStepCount, type ToolSet } from 'ai';
 import { z } from 'zod';
 import { styleText } from 'util';
 
@@ -134,7 +134,7 @@ async function testStandardStreamText(scenario: typeof streamScenarios[number]):
       model: ollama('llama3.2'),
       prompt: scenario.prompt,
       tools: scenario.tools,
-      stopWhen: stepCountIs(5), // Enable multi-turn tool calling
+      stopWhen: isStepCount(5), // Enable multi-turn tool calling
     });
 
     let streamedText = '';

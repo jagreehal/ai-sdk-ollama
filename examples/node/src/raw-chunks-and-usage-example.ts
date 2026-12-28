@@ -50,7 +50,7 @@ async function rawChunks() {
   let rawCount = 0;
   let firstRaw: unknown;
 
-  for await (const part of result.fullStream) {
+  for await (const part of result.stream) {
     if (part.type === 'raw') {
       rawCount++;
       firstRaw ??= part.rawValue;
@@ -62,7 +62,7 @@ async function rawChunks() {
 
   // The streaming `finish` part now carries the same provider metadata that
   // `generateText` already returned (model, created_at, Ollama durations).
-  const providerMetadata = await result.providerMetadata;
+  const { providerMetadata } = await result.finalStep;
   console.log('stream providerMetadata.ollama:', providerMetadata?.ollama);
 
   if (providerMetadata?.ollama === undefined) {
@@ -80,7 +80,7 @@ async function rawChunks() {
   });
 
   let unexpected = 0;
-  for await (const part of withoutFlag.fullStream) {
+  for await (const part of withoutFlag.stream) {
     if (part.type === 'raw') unexpected++;
   }
   console.log(`raw parts without the flag: ${unexpected}`);

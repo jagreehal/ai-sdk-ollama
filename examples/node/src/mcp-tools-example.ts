@@ -25,7 +25,7 @@
 import { ollama } from 'ai-sdk-ollama';
 import { generateText } from 'ai';
 import { createMCPClient } from '@ai-sdk/mcp';
-import { Experimental_StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
+import { StdioMCPTransport } from '@ai-sdk/mcp/mcp-stdio';
 
 async function demonstrateMCPTools() {
   console.log('🔗 MCP (Model Context Protocol) Tools with Ollama\n');
@@ -201,7 +201,7 @@ rl.on('line', (input) => {
 
       // Create MCP client (AI SDK v6 - createMCPClient is stable, transport classes still use Experimental_ prefix)
       mcpClient = await createMCPClient({
-        transport: new Experimental_StdioMCPTransport({
+        transport: new StdioMCPTransport({
           command: 'node',
           args: [serverPath],
         }),
@@ -333,7 +333,7 @@ rl.on('line', (input) => {
 
   console.log('\n📚 NEXT STEPS:');
   console.log('   1. Install real MCP servers from the MCP ecosystem');
-  console.log('   2. Configure transport using Experimental_StdioMCPTransport, SSEMCPTransport, or HTTPMCPTransport');
+  console.log('   2. Configure transport using StdioMCPTransport, SSEMCPTransport, or HTTPMCPTransport');
   console.log('   3. Connect using createMCPClient (stable in AI SDK v6, as shown in this example)');
   console.log('   4. Explore the growing MCP server ecosystem');
 

@@ -5,7 +5,7 @@
  * that can call tools in a loop until a stop condition is met.
  */
 
-import { ToolLoopAgent, stepCountIs, hasToolCall } from 'ai';
+import { ToolLoopAgent, isStepCount, hasToolCall } from 'ai';
 import { tool } from 'ai';
 import { z } from 'zod';
 import {GRANITE_4_MODEL as model } from './model';
@@ -113,9 +113,8 @@ async function main() {
     tools,
     maxOutputTokens: 1000,
     temperature: 0.7,
-    stopWhen: stepCountIs(5), // Stop after 5 steps max
-    onStepFinish: (stepResult) => {
-      // Note: In AI SDK v6, onStepFinish only receives stepResult (no index parameter)
+    stopWhen: isStepCount(5), // Stop after 5 steps max
+    onStepEnd: (stepResult) => {
       if (stepResult.text) {
         console.log(`    Text: "${stepResult.text.slice(0, 100)}${stepResult.text.length > 100 ? '...' : ''}"`);
       }
@@ -164,12 +163,10 @@ async function main() {
       'You are a helpful assistant. Complete tasks step by step. After finishing, call the "done" tool with a summary. Provide text responses when you have information to share.',
     tools,
     stopWhen: [
-      stepCountIs(10), // Safety limit
+      isStepCount(10), // Safety limit
       hasToolCall('done'), // Stop when done tool is called
     ],
-    onStepFinish: (stepResult) => {
-      // Note: In AI SDK v6, onStepFinish only receives stepResult, not index
-      // We can track step index from result.steps if needed
+    onStepEnd: (stepResult) => {
       if (stepResult.text) {
         console.log(`    Text: "${stepResult.text.slice(0, 80)}${stepResult.text.length > 80 ? '...' : ''}"`);
       }
@@ -210,7 +207,7 @@ async function main() {
   console.log(`Steps taken: ${result2.steps.length}`);
   console.log('---\n');
 
-  // Example 3: Agent with onFinish callback
+  // Example 3: Agent with onEnd callback
   console.log('3. Agent with Completion Callback:');
   console.log('---');
 
@@ -218,8 +215,8 @@ async function main() {
     model,
     instructions: 'You are a calculator assistant. When asked a math question: 1) Call the calculator tool, 2) Then provide a clear text answer explaining the result.',
     tools: { calculator: tools.calculator },
-    stopWhen: stepCountIs(3),
-    onStepFinish: (stepResult) => {
+    stopWhen: isStepCount(3),
+    onStepEnd: (stepResult) => {
       if (stepResult.toolCalls.length > 0) {
         console.log(`  Called calculator`);
         for (const tr of stepResult.toolResults) {
@@ -230,16 +227,16 @@ async function main() {
         console.log(`  Generated text: "${stepResult.text}"`);
       }
     },
-    onFinish: (result) => {
-      console.log('\n  [onFinish] Agent completed!');
-      console.log('  [onFinish] Steps taken:', result.steps.length);
+    onEnd: (result) => {
+      console.log('\n  [onEnd] Agent completed!');
+      console.log('  [onEnd] Steps taken:', result.steps.length);
       console.log(
-        '  [onFinish] Token usage:',
-        result.totalUsage.inputTokens ?? 'undefined',
+        '  [onEnd] Token usage:',
+        result.usage.inputTokens ?? 'undefined',
         'input +',
-        result.totalUsage.outputTokens ?? 'undefined',
+        result.usage.outputTokens ?? 'undefined',
         'output =',
-        result.totalUsage.totalTokens ?? 'undefined',
+        result.usage.totalTokens ?? 'undefined',
         'total',
       );
     },

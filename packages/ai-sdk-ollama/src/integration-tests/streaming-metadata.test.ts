@@ -18,7 +18,7 @@ describe('Streaming Metadata Integration Tests', { timeout: 120_000 }, () => {
     let totalChars = 0;
     const eventTypes: string[] = [];
 
-    for await (const part of result.fullStream) {
+    for await (const part of result.stream) {
       eventTypes.push(part.type);
 
       switch (part.type) {
@@ -106,7 +106,7 @@ describe('Streaming Metadata Integration Tests', { timeout: 120_000 }, () => {
     }> = [];
     const startTime = Date.now();
 
-    for await (const part of result.fullStream) {
+    for await (const part of result.stream) {
       eventLog.push({
         type: part.type,
         timestamp: Date.now() - startTime,
@@ -210,7 +210,7 @@ describe('Streaming Metadata Integration Tests', { timeout: 120_000 }, () => {
       lastChunkTime: 0,
     };
 
-    for await (const part of result.fullStream) {
+    for await (const part of result.stream) {
       if (metadata.chunks === 0) {
         metadata.firstChunkTime = Date.now() - metadata.startTime;
       }
