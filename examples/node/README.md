@@ -405,4 +405,4 @@ const ollama = createOllama({
 
 - [Ollama Documentation](https://github.com/ollama/ollama)
 - [Vercel AI SDK Documentation](https://sdk.vercel.ai/docs)
-- [Main README](../README.md)
+- [Main README](../../README.md)
