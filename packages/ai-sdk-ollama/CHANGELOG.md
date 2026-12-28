@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.7.3
+
+### Patch Changes
+
+- be009c3: Send reasoning from earlier assistant messages in Ollama's `thinking` field instead of appending it to `content`.
+- ca1ee69: Tell the model when a tool call is denied, including the reason. Export `isStepCount`, `GenerateTextOnEndCallback` and `GenerateTextOnStepEndCallback`, and update to AI SDK 7.1.20.
+
 ## 4.7.2
 
 ### Patch Changes
