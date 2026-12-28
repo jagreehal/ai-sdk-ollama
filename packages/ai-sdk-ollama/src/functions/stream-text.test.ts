@@ -94,7 +94,7 @@ describe('streamText synthesis usage', () => {
     }
 
     const deltas: string[] = [];
-    for await (const part of (await stream()).fullStream) {
+    for await (const part of (await stream()).stream) {
       if (part.type === 'text-delta') deltas.push(part.text);
     }
 
@@ -111,10 +111,10 @@ describe('streamText synthesis usage', () => {
     expect(parts.some((part) => part.type === 'text-delta')).toBe(true);
   });
 
-  it('ends fullStream with one finish part that counts synthesis', async () => {
+  it('ends stream with one finish part that counts synthesis', async () => {
     const result = await stream();
     const parts: Array<{ type: string; totalUsage?: unknown }> = [];
-    for await (const part of result.fullStream) parts.push(part);
+    for await (const part of result.stream) parts.push(part);
 
     expect(parts.filter((part) => part.type === 'finish')).toHaveLength(1);
     expect(parts.at(-1)?.type).toBe('finish');
@@ -122,9 +122,9 @@ describe('streamText synthesis usage', () => {
     expect(parts.some((part) => part.type === 'text-delta')).toBe(true);
   });
 
-  it('counts synthesis in usage after fullStream', async () => {
+  it('counts synthesis in usage after stream', async () => {
     const result = await stream();
-    for await (const _part of result.fullStream) {
+    for await (const _part of result.stream) {
       // drain
     }
     expect(await result.usage).toMatchObject(expectedUsage);
@@ -176,7 +176,7 @@ describe('streamText synthesis usage', () => {
       tools: { lookup },
       stopWhen: isStepCount(3),
     });
-    for await (const _part of result.fullStream) {
+    for await (const _part of result.stream) {
       // drain
     }
     await Promise.all([result.usage, result.totalUsage, result.text]);
@@ -187,7 +187,7 @@ describe('streamText synthesis usage', () => {
 describe('streamText synthesis text', () => {
   it('returns the streamed text from result.text', async () => {
     const result = await stream();
-    for await (const _part of result.fullStream) {
+    for await (const _part of result.stream) {
       // drain
     }
     expect(await result.text).toBe(answer);
@@ -381,7 +381,7 @@ describe('streamText cancelled during synthesis', () => {
     });
   };
 
-  it.each(['textStream', 'fullStream'] as const)(
+  it.each(['textStream', 'stream', 'fullStream'] as const)(
     '%s cancels at once without throwing',
     async (name) => {
       const result = await streamText({
@@ -433,7 +433,7 @@ describe('streamText after a reader stops early', () => {
         events.push(event);
       },
     });
-    for await (const _part of result.fullStream) break;
+    for await (const _part of result.stream) break;
     await settle();
 
     expect(events.map((event) => event.text)).toEqual([answer]);
@@ -448,7 +448,7 @@ describe('streamText after a reader stops early', () => {
       tools: { lookup },
       stopWhen: isStepCount(3),
     });
-    for await (const _part of result.fullStream) break;
+    for await (const _part of result.stream) break;
     await settle();
 
     expect(model.doStreamCalls).toHaveLength(2);
@@ -461,7 +461,7 @@ describe('streamText after a reader stops early', () => {
         events.push(event);
       },
     });
-    await result.fullStream.getReader().read();
+    await result.stream.getReader().read();
     await settle();
 
     expect(events).toHaveLength(1);
@@ -508,14 +508,14 @@ describe('streamText short final answers', () => {
     });
   };
 
-  it('leaves a short answer alone in fullStream', async () => {
+  it('leaves a short answer alone in stream', async () => {
     const model = modelAnsweringBriefly();
     const result = await streamText({
       model,
       prompt: 'What is the value?',
       tools: { lookup },
     });
-    for await (const _part of result.fullStream) {
+    for await (const _part of result.stream) {
       // drain
     }
     expect(await result.text).toBe(short);
@@ -631,13 +631,13 @@ describe('streamText keeps its released synthesis rules', () => {
       ...options,
       enhancedOptions: { minStreamLength: 0 },
     });
-    for await (const _part of result.fullStream) {
+    for await (const _part of result.stream) {
       // drain
     }
     expect(model.doStreamCalls).toHaveLength(2);
   });
 
-  it('still ends fullStream with finish after a failed step', async () => {
+  it('still ends stream with finish after a failed step', async () => {
     let calls = 0;
     const result = await streamText({
       model: new MockLanguageModelV4({
@@ -657,7 +657,7 @@ describe('streamText keeps its released synthesis rules', () => {
       onError: () => {},
     });
     const types: string[] = [];
-    for await (const part of result.fullStream) types.push(part.type);
+    for await (const part of result.stream) types.push(part.type);
     expect(types).toContain('error');
     expect(types.at(-1)).toBe('finish');
   });
@@ -678,7 +678,7 @@ describe('streamText synthesis is only for readers of the answer', () => {
 
   it('settles usage after a reader stops early', async () => {
     const result = await stream();
-    for await (const _part of result.fullStream) break;
+    for await (const _part of result.stream) break;
     expect((await result.usage).inputTokens).toBeGreaterThan(0);
   });
 

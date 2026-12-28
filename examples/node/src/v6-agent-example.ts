@@ -9,7 +9,7 @@
  * 4. Repeats until complete
  */
 
-import { ToolLoopAgent, tool, stepCountIs, Output } from 'ai';
+import { ToolLoopAgent, tool, isStepCount, Output } from 'ai';
 import { z } from 'zod';
 import { GRANITE_4_MODEL as model } from './model';
 
@@ -70,7 +70,7 @@ const agent = new ToolLoopAgent({
     calculator: calculatorTool,
   },
   // Stop after 5 steps max (default is 20)
-  stopWhen: stepCountIs(5),
+  stopWhen: isStepCount(5),
 });
 
 // Create an agent with call options for dynamic configuration
@@ -107,7 +107,7 @@ const weatherReportAgent = new ToolLoopAgent({
       recommendation: z.string().describe('What to wear or do'),
     }),
   }),
-  stopWhen: stepCountIs(3),
+  stopWhen: isStepCount(3),
 });
 
 async function main() {

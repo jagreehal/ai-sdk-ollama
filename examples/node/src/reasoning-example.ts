@@ -2,10 +2,10 @@ import { ollama } from 'ai-sdk-ollama';
 import { generateText } from 'ai';
 
 async function main() {
-  // Create a model with reasoning enabled using DeepSeek-R1
+  // Create a model with reasoning enabled
   const model = ollama('gpt-oss:20b-cloud', { think: true });
 
-  console.log('=== DeepSeek-R1 Reasoning Example ===\n');
+  console.log('=== Reasoning Example ===\n');
 
   // Example 1: Mathematical reasoning with verification
   console.log('1. Mathematical reasoning and verification:');
@@ -15,9 +15,8 @@ async function main() {
       'Solve this problem and verify your answer: If I have 3 boxes, each containing 4 smaller boxes, and each smaller box has 5 items, how many items do I have in total? Double-check your calculation.',
   });
 
+  console.log('Reasoning:', result1.finalStep.reasoningText);
   console.log('Result:', result1.text);
-  // Note: DeepSeek-R1 includes reasoning in the main text output with <think> tags
-  // The reasoning is not returned separately in provider metadata
   console.log('\n');
 
   // Example 2: Logic puzzle with step-by-step reasoning
@@ -29,7 +28,6 @@ async function main() {
   });
 
   console.log('Result:', result2.text);
-  // Note: DeepSeek-R1 includes reasoning in the main text output with <think> tags
   console.log('\n');
 
   // Example 3: Code verification and reasoning
@@ -47,7 +45,6 @@ Test it with factorial(5) and verify the result step by step.`,
   });
 
   console.log('Code analysis result:', result3.text);
-  // Note: DeepSeek-R1 includes reasoning in the main text output with <think> tags
   console.log('\n');
 
   // Example 4: Comparison with reasoning disabled

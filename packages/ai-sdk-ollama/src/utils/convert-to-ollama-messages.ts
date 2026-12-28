@@ -1,5 +1,6 @@
 import {
   LanguageModelV4Prompt,
+  LanguageModelV4ToolResultOutput,
   SharedV4FileData,
   UnsupportedFunctionalityError,
 } from '@ai-sdk/provider';
@@ -64,6 +65,29 @@ function assertImage(mediaType: string): void {
   }
 }
 
+function toolOutputToText(
+  output: Exclude<LanguageModelV4ToolResultOutput, { type: 'content' }>,
+): string {
+  switch (output.type) {
+    case 'text':
+    case 'error-text': {
+      return output.value;
+    }
+    case 'json':
+    case 'error-json': {
+      return JSON.stringify(output.value);
+    }
+    case 'execution-denied': {
+      return output.reason
+        ? `Tool execution denied: ${output.reason}`
+        : 'Tool execution denied';
+    }
+    default: {
+      return JSON.stringify(output);
+    }
+  }
+}
+
 /** Convert an AI SDK prompt to Ollama chat messages. */
 export function convertToOllamaChatMessages(
   prompt: LanguageModelV4Prompt,
@@ -87,7 +111,6 @@ export function convertToOllamaChatMessages(
             content: message.content,
           });
         } else {
-          // Handle multi-part content with enhanced image support
           const textParts = message.content
             .filter((part) => part.type === 'text')
             .map((part) => part.text)
@@ -106,7 +129,7 @@ export function convertToOllamaChatMessages(
 
           messages.push({
             role: 'user',
-            content: textParts || '', // Ensure content is never undefined
+            content: textParts,
             images: imageParts.length > 0 ? imageParts : undefined,
           });
         }
@@ -128,7 +151,6 @@ export function convertToOllamaChatMessages(
         if (typeof message.content === 'string') {
           content = message.content;
         } else {
-          // Enhanced content handling with proper tool call support
           content = message.content
             .filter((part) => part.type === 'text')
             .map((part) => part.text)
@@ -140,7 +162,6 @@ export function convertToOllamaChatMessages(
             .map((part) => part.text)
             .join('\n');
 
-          // Handle tool calls properly - Ollama DOES support native tool calls
           for (const part of message.content) {
             if (part.type !== 'tool-call') {
               continue;
@@ -161,7 +182,7 @@ export function convertToOllamaChatMessages(
 
         messages.push({
           role: 'assistant',
-          content: content || '', // Ensure content is never undefined
+          content,
           thinking: thinking || undefined,
           tool_calls: toolCalls.length > 0 ? toolCalls : undefined,
         });
@@ -169,7 +190,6 @@ export function convertToOllamaChatMessages(
       }
 
       case 'tool': {
-        // Handle tool result messages - Ollama supports native tool role with tool_name
         if (typeof message.content === 'string') {
           messages.push({
             role: 'tool',
@@ -201,26 +221,16 @@ export function convertToOllamaChatMessages(
               }
               messages.push({
                 role: 'tool',
-                content: textParts.join('\n') || '',
+                content: textParts.join('\n'),
                 tool_name: part.toolName,
                 images: imageParts.length > 0 ? imageParts : undefined,
               });
               continue;
             }
 
-            const contentValue =
-              part.output.type === 'text' || part.output.type === 'error-text'
-                ? part.output.value
-                : part.output.type === 'json' ||
-                    part.output.type === 'error-json'
-                  ? JSON.stringify(part.output.value)
-                  : part.output.type === 'execution-denied'
-                    ? ''
-                    : JSON.stringify(part.output);
-
             messages.push({
               role: 'tool',
-              content: contentValue,
+              content: toolOutputToText(part.output),
               tool_name: part.toolName,
             });
           }
@@ -229,7 +239,6 @@ export function convertToOllamaChatMessages(
       }
 
       default: {
-        // Enhanced error handling with more descriptive messages
         const role = (message as { role: string }).role;
         throw new Error(
           `Unsupported message role: ${role}. Supported roles are: system, user, assistant, tool`,

@@ -1,7 +1,7 @@
 import type { Context } from '@ai-sdk/provider-utils';
 import {
   streamText as _streamText,
-  stepCountIs,
+  isStepCount,
   type LanguageModelUsage,
   type OutputInterface,
   type StreamTextResult,
@@ -31,7 +31,7 @@ type Synthesis = {
   text: string;
   usage: LanguageModelUsage;
   content: Awaited<StreamResult['content']>;
-  responseMessages: Awaited<StreamResult['response']>['messages'];
+  responseMessages: Awaited<StreamResult['responseMessages']>;
 };
 
 /** Streamed text cannot be retracted, so the answer follows any that exists. */
@@ -186,7 +186,7 @@ export async function streamText(
 
   const streamResult = _streamText({
     ...baseOptions,
-    stopWhen: baseOptions.stopWhen ?? stepCountIs(5),
+    stopWhen: baseOptions.stopWhen ?? isStepCount(5),
     prepareStep: prepareStepFor(baseOptions),
     onEnd: userOnEnd && wrappedOnEnd,
   } as BaseOptions);
@@ -235,17 +235,17 @@ export async function streamText(
           DEFAULT_SYNTHESIS_PROMPT,
         ) as BaseOptions,
       );
-      const [text, usage, content, response] = await Promise.all([
+      const [text, usage, content, finalStep] = await Promise.all([
         synthesisStream.text,
         synthesisStream.usage,
         synthesisStream.content,
-        synthesisStream.response,
+        synthesisStream.finalStep,
       ]);
       return {
         text: streamedText && text ? `\n\n${text}` : text,
         usage,
         content,
-        responseMessages: response.messages,
+        responseMessages: finalStep.response.messages,
       };
     } catch (error) {
       if (!baseOptions.abortSignal?.aborted) {
@@ -294,7 +294,7 @@ export async function streamText(
     readers += 1;
 
     return appendAtEnd(
-      streamResult.fullStream,
+      streamResult.stream,
       async () => {
         const finished = await getSynthesis();
         const parts: StreamPart[] = [];

@@ -691,7 +691,7 @@ An agent that runs tools in a loop until a stop condition is met:
 
 ```typescript
 import { ollama } from 'ai-sdk-ollama';
-import { ToolLoopAgent, stepCountIs, hasToolCall, tool } from 'ai';
+import { ToolLoopAgent, isStepCount, hasToolCall, tool } from 'ai';
 import { z } from 'zod';
 
 const agent = new ToolLoopAgent({
@@ -717,10 +717,10 @@ const agent = new ToolLoopAgent({
   },
   maxOutputTokens: 1000,
   stopWhen: [
-    stepCountIs(10), // Stop after 10 steps max
+    isStepCount(10), // Stop after 10 steps max
     hasToolCall('done'), // Stop when 'done' tool is called
   ],
-  onStepFinish: (stepResult) => {
+  onStepEnd: (stepResult) => {
     console.log(`Step:`, stepResult.toolCalls.length, 'tool calls');
   },
 });
@@ -731,12 +731,12 @@ const result = await agent.generate({
 
 console.log('Final:', result.text);
 console.log('Steps:', result.steps.length);
-console.log('Tokens:', result.totalUsage.totalTokens ?? 'undefined');
+console.log('Tokens:', result.usage.totalTokens ?? 'undefined');
 ```
 
 **Stop Conditions:**
 
-- `stepCountIs(n)` - Stop after n steps
+- `isStepCount(n)` - Stop after n steps
 - `hasToolCall(name)` - Stop when specific tool is called
 - Custom: `(options: { steps: StepResult[] }) => boolean | Promise<boolean>`
 
@@ -1049,14 +1049,14 @@ import { generateText } from 'ai';
 const model = ollama('deepseek-r1:7b', { think: true });
 
 // Generate text with reasoning
-const { text, reasoningText } = await generateText({
+const { text, finalStep } = await generateText({
   model,
   prompt:
     'Solve: If I have 3 boxes, each with 4 smaller boxes, and each smaller box has 5 items, how many items total?',
 });
 
 console.log('Answer:', text);
-console.log('Reasoning:', reasoningText);
+console.log('Reasoning:', finalStep.reasoningText);
 
 // Compare with reasoning disabled
 const modelNoReasoning = ollama('deepseek-r1:7b', { think: false });
@@ -1160,7 +1160,7 @@ For detailed testing information, see [Integration Tests Documentation](./src/in
 
 🤖 **[ToolLoopAgent Example](../../examples/node/src/tool-loop-agent-example.ts)** - Autonomous tool-calling agents
 
-🛡️ **[Tool Approval Example](../../examples/node/src/v6-tool-approval-example.ts)** - Human-in-the-loop tool execution approval
+🛡️ **[Tool Approval Example](../../examples/node/src/tool-approval-example.ts)** - Approve or deny tool calls; the model receives the denial and its reason
 
 📦 **[Structured Output + Tools](../../examples/node/src/v6-structured-output-example.ts)** - Tool calling with structured output generation
 

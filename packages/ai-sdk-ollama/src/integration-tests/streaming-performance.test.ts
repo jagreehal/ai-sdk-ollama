@@ -210,7 +210,7 @@ describe(
       let toolCalls = 0;
       let firstContentTime = 0;
 
-      for await (const part of result.fullStream) {
+      for await (const part of result.stream) {
         if (firstContentTime === 0) {
           firstContentTime = Date.now() - startTime;
         }

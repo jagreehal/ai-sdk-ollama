@@ -30,10 +30,7 @@ export interface WebFetchToolOptions {
  * Input schema for web fetch requests
  */
 export const webFetchInputSchema = z.object({
-  url: z
-    .string()
-    .url('Must be a valid URL')
-    .describe('The URL to fetch content from'),
+  url: z.url('Must be a valid URL').describe('The URL to fetch content from'),
 });
 
 // Convert Zod schema to JSON schema for better compatibility

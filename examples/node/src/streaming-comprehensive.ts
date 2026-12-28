@@ -4,7 +4,7 @@
  */
 
 import { ollama } from 'ai-sdk-ollama';
-import { streamText, streamObject, tool } from 'ai';
+import { Output, streamText, tool } from 'ai';
 import { z } from 'zod';
 import { model, MODELS } from './model';
 
@@ -117,7 +117,6 @@ async function testStreamingEvents() {
     let textChunks = 0;
     let totalChars = 0;
 
-    // Use textStream instead of fullStream to avoid ID reference issues
     for await (const chunk of result.textStream) {
       textChunks++;
       totalChars += chunk.length;
@@ -176,21 +175,21 @@ async function testStreamObject() {
   console.log('-'.repeat(40));
 
   try {
-    const { partialObjectStream } = await streamObject({
+    const { partialOutputStream } = streamText({
       model: ollama('llama3.2'),
-      schema: z.object({
+      output: Output.object({ schema: z.object({
         recipe: z.object({
           name: z.string(),
           ingredients: z.array(z.string()),
           steps: z.array(z.string()),
           cookingTime: z.string(),
         }),
-      }),
+      }) }),
       prompt: 'Create a simple pancake recipe',
     });
 
     console.log('🥞 Streaming recipe object:');
-    for await (const partialObject of partialObjectStream) {
+    for await (const partialObject of partialOutputStream) {
       console.clear();
       console.log('📦 Streaming Objects (JSON)');
       console.log('-'.repeat(40));

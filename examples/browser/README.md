@@ -3,12 +3,12 @@
 A modern React-based browser example demonstrating the ai-sdk-ollama provider with AI Elements and shadcn/ui components.
 
 - ✅ **React + AI Elements**: Modern component-based architecture
-- ✅ **AI SDK Integration**: Uses `useChat` hook with `toUIMessageStreamResponse`
+- ✅ **AI SDK Integration**: Uses the `useChat` hook with `createUIMessageStreamResponse`
 - ✅ **UI**: shadcn/ui components with Tailwind CSS
 - ✅ **Real-time Streaming**: Live text streaming with proper UI message handling
 - ✅ **Model Management**: Dynamic model loading and selection
 - ✅ **TypeScript**: Full type safety and IntelliSense support
-- ✅ **MCP Apps**: Interactive `ui://` resources rendered via `experimental_MCPAppRenderer` in a sandboxed iframe
+- ✅ **MCP Apps**: Interactive `ui://` resources rendered via `MCPAppRenderer` in a sandboxed iframe
 
 ## 📋 Prerequisites
 
@@ -57,7 +57,7 @@ The example will be available at **http://localhost:3000/** (port may vary if 30
 
 The browser example includes an MCP Apps host. When the model calls a tool that
 declares a `ui://` resource (e.g. `showDashboard`), the response is rendered as
-an interactive HTML app inside a sandboxed iframe using `experimental_MCPAppRenderer`.
+an interactive HTML app inside a sandboxed iframe using `MCPAppRenderer`.
 
 - A shared stdio MCP server (`../node/src/mcp-apps-server.mjs`) provides the
   demo dashboard resource and tools.
@@ -101,7 +101,7 @@ function App() {
 
 ### API Integration with AI Elements
 
-The example uses a custom Vite plugin to handle API routes with proper `toUIMessageStreamResponse`:
+The example uses a custom Vite plugin to handle API routes with the AI SDK's UI message stream helpers:
 
 ```javascript
 // vite-api-plugin.ts
@@ -112,11 +112,12 @@ export function apiPlugin(): Plugin {
       server.middlewares.use('/api/chat', async (req, res, next) => {
         const result = await streamText({
           model: ollama(model),
-          messages: convertToModelMessages(messages),
+          messages: await convertToModelMessages(messages),
         });
         
-        // Use AI Elements' toUIMessageStreamResponse
-        const response = result.toUIMessageStreamResponse();
+        const response = createUIMessageStreamResponse({
+          stream: toUIMessageStream({ stream: result.stream }),
+        });
         // Forward response...
       });
     },
@@ -126,7 +127,7 @@ export function apiPlugin(): Plugin {
 
 This provides:
 
-- **AI Elements Compatibility**: Proper `toUIMessageStreamResponse` integration
+- **AI Elements Compatibility**: Streams UI messages with `createUIMessageStreamResponse`
 - **Real-time Streaming**: Live UI message streaming
 - **No CORS Issues**: Seamless development experience
 - **Type Safety**: Full TypeScript support

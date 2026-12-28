@@ -41,13 +41,15 @@ function report(usage: LanguageModelUsage, stepTokens: number) {
     'expected usage to include the synthesis call',
   );
   check(
-    usage.inputTokenDetails.noCacheTokens === usage.inputTokens,
+    (usage.inputTokenDetails.noCacheTokens ?? 0) +
+      (usage.inputTokenDetails.cacheReadTokens ?? 0) ===
+      usage.inputTokens,
     'expected the token details to match the total',
   );
 }
 
-async function streamFullStream() {
-  console.log('=== streamText: fullStream, onEnd and result getters ===\n');
+async function streamParts() {
+  console.log('=== streamText: stream, onEnd and result getters ===\n');
 
   const ended: Array<{ text: string; usage: LanguageModelUsage }> = [];
   const result = await streamText({
@@ -62,7 +64,7 @@ async function streamFullStream() {
 
   const finishes: Array<{ totalUsage: LanguageModelUsage }> = [];
   let lastType = '';
-  for await (const part of result.fullStream) {
+  for await (const part of result.stream) {
     lastType = part.type;
     if (part.type === 'finish') finishes.push(part);
   }
@@ -140,7 +142,7 @@ async function generateStructured() {
 }
 
 async function main() {
-  await streamFullStream();
+  await streamParts();
   await streamWhileReadingUsage();
   await generate();
   await generateStructured();

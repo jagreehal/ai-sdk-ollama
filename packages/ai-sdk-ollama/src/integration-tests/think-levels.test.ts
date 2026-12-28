@@ -13,7 +13,7 @@ describe('think levels', () => {
         maxOutputTokens: 50,
         providerOptions: { ollama: { think } },
       });
-      expect(result.reasoningText?.length).toBeGreaterThan(0);
+      expect(result.finalStep.reasoningText?.length).toBeGreaterThan(0);
     },
     60_000,
   );
@@ -25,6 +25,6 @@ describe('think levels', () => {
       maxOutputTokens: 50,
       reasoning: 'xhigh',
     });
-    expect(result.reasoningText?.length).toBeGreaterThan(0);
+    expect(result.finalStep.reasoningText?.length).toBeGreaterThan(0);
   }, 60_000);
 });

@@ -13,7 +13,7 @@
  */
 
 import { ollama, generateText as generateTextOllama } from 'ai-sdk-ollama';
-import { generateText, tool, stepCountIs } from 'ai';
+import { generateText, tool, isStepCount } from 'ai';
 import { z } from 'zod';
 import { styleText } from 'util';
 
@@ -143,7 +143,7 @@ async function testStandardGenerateText(scenario: typeof testScenarios[number]):
       model: ollama('llama3.2'),
       prompt: scenario.prompt,
       tools: scenario.tools as Parameters<typeof generateText>[0]['tools'],
-      stopWhen: stepCountIs(5), // Enable multi-turn tool calling
+      stopWhen: isStepCount(5), // Enable multi-turn tool calling
     });
 
     // Check if tools were called in ANY step (not just the last one)

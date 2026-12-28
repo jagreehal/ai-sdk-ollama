@@ -9,7 +9,7 @@ describe(
     it('should handle system messages', async () => {
       const result = await generateText({
         model: ollama('llama3.2'),
-        system:
+        instructions:
           'You are a helpful assistant that always responds in haiku format.',
         prompt: 'What is the weather?',
         maxOutputTokens: 100,
@@ -58,7 +58,7 @@ describe(
     it('should stream with system message', async () => {
       const result = streamText({
         model: ollama('llama3.2'),
-        system: 'You are a pirate. Always respond as a pirate would.',
+        instructions: 'You are a pirate. Always respond as a pirate would.',
         prompt: 'Hello there!',
         maxOutputTokens: 100,
         temperature: 0.5,
@@ -91,7 +91,7 @@ describe(
     it('should handle empty system message', async () => {
       const result = await generateText({
         model: ollama('llama3.2'),
-        system: '',
+        instructions: '',
         prompt: 'Say hello',
         maxOutputTokens: 20,
         temperature: 0,
@@ -111,7 +111,7 @@ describe(
 
       const result = await generateText({
         model: ollama('llama3.2'),
-        system: longSystemPrompt,
+        instructions: longSystemPrompt,
         prompt: 'What is 10 divided by 2?',
         maxOutputTokens: 50,
         temperature: 0,

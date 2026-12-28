@@ -2,24 +2,20 @@
  * Tool Result Image Example
  *
  * Demonstrates returning image content from a tool result using
- * toModelOutput with type 'content' containing image-data parts.
+ * toModelOutput with type 'content' containing image file parts.
  * The provider converts these into Ollama's native images array
  * on the tool message.
  *
  * Run:  npx tsx src/tool-result-image-example.ts
  *
- * Current Ollama limitation: vision models (llava, llama3.2-vision) do
- * not support tools, and tool-capable models (llama3.2) are text-only.
- * This example shows the data flow works — the image IS sent to Ollama
- * in the tool result. When a model with both capabilities becomes
- * available, it will be able to interpret the image.
+ * Uses a model with vision and tool support. Set OLLAMA_MODEL to try another.
  */
 
-import { generateText, tool, stepCountIs } from 'ai';
+import { generateText, tool, isStepCount } from 'ai';
 import { z } from 'zod';
 import { ollama } from 'ai-sdk-ollama';
 
-const MODEL = process.env.OLLAMA_MODEL ?? 'llama3.2';
+const MODEL = process.env.OLLAMA_MODEL ?? 'qwen3.5:4b';
 
 // Small 1x1 red pixel PNG (base64)
 const RED_PIXEL_BASE64 =
@@ -38,17 +34,17 @@ const getImage = tool({
     imageBase64: RED_PIXEL_BASE64,
     mediaType: 'image/png',
   }),
-  // toModelOutput returns type 'content' with image-data parts.
+  // toModelOutput returns type 'content' with image file parts.
   // The AI SDK passes this through to the provider unchanged.
-  // The Ollama provider maps image-data into Ollama's native images array.
+  // The Ollama provider maps image files into Ollama's native images array.
   toModelOutput: ({ output }) => ({
     type: 'content',
     value: [
       { type: 'text', text: output.caption },
       {
-        type: 'image-data',
-        data: output.imageBase64,
+        type: 'file',
         mediaType: output.mediaType,
+        data: { type: 'data', data: output.imageBase64 },
       },
     ],
   }),
@@ -60,9 +56,9 @@ async function main() {
   const result = await generateText({
     model: ollama(MODEL),
     tools: { getImage },
-    // stepCountIs(2) allows the model to call the tool (step 1)
+    // isStepCount(2) allows the model to call the tool (step 1)
     // and then receive the tool result to generate a response (step 2).
-    stopWhen: stepCountIs(2),
+    stopWhen: isStepCount(2),
     prompt:
       'Call the getImage tool to get a sample image, then describe what you see.',
     maxOutputTokens: 500,

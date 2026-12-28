@@ -8,7 +8,7 @@
  * This example includes error handling to demonstrate the feature gracefully.
  */
 
-import { generateText, streamText, Output, tool, stepCountIs } from 'ai';
+import { generateText, streamText, Output, tool, isStepCount } from 'ai';
 import { z } from 'zod';
 import { GRANITE_4_MODEL as model } from './model';
 
@@ -73,7 +73,7 @@ async function main() {
       model,
       maxOutputTokens: 1024,
       tools: { weather: weatherTool },
-      stopWhen: stepCountIs(3),
+      stopWhen: isStepCount(3),
       output: Output.object({
         schema: z.object({
           city: z.string().describe('City name'),

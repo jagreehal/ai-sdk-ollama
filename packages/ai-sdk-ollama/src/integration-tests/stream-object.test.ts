@@ -1,31 +1,33 @@
 import { describe, it, expect } from 'vitest';
-import { streamObject } from 'ai';
+import { Output, streamText } from 'ai';
 import { ollama } from '../index';
 import { z } from 'zod';
 
 // Integration test for streaming objects
 describe('Stream Object Integration Tests', () => {
   it('should stream partial objects with character schema', async () => {
-    const result = streamObject({
+    const result = streamText({
       maxOutputTokens: 2000,
       model: ollama('llama3.2', { structuredOutputs: true }),
       prompt:
         'Generate 3 character descriptions for a fantasy role playing game.',
-      schema: z.object({
-        characters: z.array(
-          z.object({
-            class: z
-              .string()
-              .describe('Character class, e.g. warrior, mage, or thief.'),
-            description: z.string(),
-            name: z.string(),
-          }),
-        ),
+      output: Output.object({
+        schema: z.object({
+          characters: z.array(
+            z.object({
+              class: z
+                .string()
+                .describe('Character class, e.g. warrior, mage, or thief.'),
+              description: z.string(),
+              name: z.string(),
+            }),
+          ),
+        }),
       }),
     });
 
     const partialObjects: Record<string, unknown>[] = await Array.fromAsync(
-      result.partialObjectStream,
+      result.partialOutputStream,
     );
 
     expect(partialObjects.length).toBeGreaterThan(0);
@@ -49,18 +51,20 @@ describe('Stream Object Integration Tests', () => {
   });
 
   it('should stream partial objects with simple schema', async () => {
-    const result = streamObject({
+    const result = streamText({
       model: ollama('llama3.2', { structuredOutputs: true }),
       prompt: 'Generate a person with name Alice, age 25, living in London',
-      schema: z.object({
-        name: z.string(),
-        age: z.number(),
-        city: z.string(),
+      output: Output.object({
+        schema: z.object({
+          name: z.string(),
+          age: z.number(),
+          city: z.string(),
+        }),
       }),
     });
 
     const partialObjects: Record<string, unknown>[] = await Array.fromAsync(
-      result.partialObjectStream,
+      result.partialOutputStream,
     );
 
     expect(partialObjects.length).toBeGreaterThan(0);
@@ -74,26 +78,28 @@ describe('Stream Object Integration Tests', () => {
   });
 
   it('should stream partial objects with nested schema', async () => {
-    const result = streamObject({
+    const result = streamText({
       model: ollama('llama3.2', { structuredOutputs: true }),
       prompt: 'Generate a book with title, author, and publication details',
-      schema: z.object({
-        book: z.object({
-          title: z.string(),
-          author: z.object({
-            name: z.string(),
-            country: z.string(),
-          }),
-          publication: z.object({
-            year: z.number(),
-            publisher: z.string(),
+      output: Output.object({
+        schema: z.object({
+          book: z.object({
+            title: z.string(),
+            author: z.object({
+              name: z.string(),
+              country: z.string(),
+            }),
+            publication: z.object({
+              year: z.number(),
+              publisher: z.string(),
+            }),
           }),
         }),
       }),
     });
 
     const partialObjects: Record<string, unknown>[] = await Array.fromAsync(
-      result.partialObjectStream,
+      result.partialOutputStream,
     );
 
     expect(partialObjects.length).toBeGreaterThan(0);
@@ -120,17 +126,19 @@ describe('Stream Object Integration Tests', () => {
   });
 
   it('should provide usage and finish reason after streaming', async () => {
-    const result = streamObject({
+    const result = streamText({
       model: ollama('llama3.2', { structuredOutputs: true }),
       prompt: 'Generate a simple object with a message field',
-      schema: z.object({
-        message: z.string(),
+      output: Output.object({
+        schema: z.object({
+          message: z.string(),
+        }),
       }),
     });
 
     // Consume the stream
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    for await (const _partialObject of result.partialObjectStream) {
+    for await (const _partialObject of result.partialOutputStream) {
       // Just consume
     }
 
@@ -146,16 +154,18 @@ describe('Stream Object Integration Tests', () => {
   });
 
   it('should handle streaming with array schema', async () => {
-    const result = streamObject({
+    const result = streamText({
       model: ollama('llama3.2', { structuredOutputs: true }),
       prompt: 'Generate a list of 3 colors',
-      schema: z.object({
-        colors: z.array(z.string()),
+      output: Output.object({
+        schema: z.object({
+          colors: z.array(z.string()),
+        }),
       }),
     });
 
     const partialObjects: Record<string, unknown>[] = await Array.fromAsync(
-      result.partialObjectStream,
+      result.partialOutputStream,
     );
 
     expect(partialObjects.length).toBeGreaterThan(0);
@@ -177,18 +187,20 @@ describe('Stream Object Integration Tests', () => {
   });
 
   it('should show progressive object building', async () => {
-    const result = streamObject({
+    const result = streamText({
       model: ollama('llama3.2', { structuredOutputs: true }),
       prompt: 'Generate a person with name Bob, age 35, living in Paris',
-      schema: z.object({
-        name: z.string(),
-        age: z.number(),
-        city: z.string(),
+      output: Output.object({
+        schema: z.object({
+          name: z.string(),
+          age: z.number(),
+          city: z.string(),
+        }),
       }),
     });
 
     const partialObjects: Record<string, unknown>[] = [];
-    for await (const partialObject of result.partialObjectStream) {
+    for await (const partialObject of result.partialOutputStream) {
       partialObjects.push({ ...partialObject }); // Clone to avoid reference issues
     }
 

@@ -986,6 +986,32 @@ describe('convertToOllamaChatMessages', () => {
     });
   });
 
+  it.each([
+    ['wrong folder', 'Tool execution denied: wrong folder'],
+    [undefined, 'Tool execution denied'],
+  ])(
+    'tells the model a tool call was denied (reason: %s)',
+    (reason, content) => {
+      const result = convertToOllamaChatMessages([
+        {
+          role: 'tool',
+          content: [
+            {
+              type: 'tool-result',
+              toolCallId: 'call-1',
+              toolName: 'deleteFile',
+              output: { type: 'execution-denied', reason },
+            },
+          ],
+        },
+      ]);
+
+      expect(result).toEqual([
+        { role: 'tool', content, tool_name: 'deleteFile' },
+      ]);
+    },
+  );
+
   describe('non-image files', () => {
     const pdf = {
       type: 'file' as const,

@@ -1,13 +1,13 @@
 /**
  * Flow Stream Example - Handling Tool Calls in Flow-Based UIs
  *
- * This example demonstrates how to properly handle the fullStream when using
+ * This example demonstrates how to properly handle the stream when using
  * tool-calling models like gpt-oss:120b. These models often invoke tools
  * WITHOUT generating text first, which can cause flow interfaces to only
  * receive control events (start, finish) without any visible content.
  *
  * This example shows:
- * 1. Processing all stream part types via fullStream
+ * 1. Processing all stream part types via stream
  * 2. Handling empty text before tool calls gracefully
  * 3. Proper state tracking for flow-based UIs
  * 4. Aggregating tool calls and results
@@ -80,17 +80,17 @@ function createInitialFlowState(): FlowState {
 }
 
 /**
- * Example 1: Enhanced fullStream processing
- * Shows the enhanced fullStream with synthesis support
+ * Example 1: Enhanced stream processing
+ * Shows the enhanced stream with synthesis support
  *
- * The ai-sdk-ollama's streamText now provides an enhanced fullStream that:
+ * The ai-sdk-ollama's streamText now provides an enhanced stream that:
  * 1. Emits proper TextStreamPart objects (text-start, text-delta, text-end)
  * 2. Automatically synthesizes responses when tools execute but no text streams
  * 3. Works properly with flow-based UIs
  */
 async function basicFullStreamExample() {
-  console.log(colors.bold('\n📊 Example 1: Enhanced fullStream Processing'));
-  console.log(colors.blue('Using ai-sdk-ollama\'s enhanced fullStream with synthesis...\n'));
+  console.log(colors.bold('\n📊 Example 1: Enhanced stream Processing'));
+  console.log(colors.blue('Using ai-sdk-ollama\'s enhanced stream with synthesis...\n'));
 
   const stream = await streamText({
     model: ollama(MODELS.GPT_OSS_120B_CLOUD),
@@ -104,13 +104,13 @@ async function basicFullStreamExample() {
   let hasTextContent = false;
   let partCount = 0;
 
-  console.log(colors.cyan('Stream Parts (fullStream):'));
+  console.log(colors.cyan('Stream Parts (stream):'));
   console.log(colors.gray('─'.repeat(60)));
 
   const timestamp = () => new Date().toISOString().split('T')[1].slice(0, 12);
 
-  // Use the enhanced fullStream - now with synthesis support!
-  for await (const part of stream.fullStream as AsyncIterable<any>) {
+  // Use the enhanced stream - now with synthesis support!
+  for await (const part of stream.stream as AsyncIterable<any>) {
     partCount++;
 
     switch (part.type) {
@@ -168,7 +168,7 @@ async function basicFullStreamExample() {
     console.log(colors.dim(collectedText.slice(0, 300) + (collectedText.length > 300 ? '...' : '')));
   }
 
-  console.log(colors.cyan('\n💡 Key: This fullStream now includes synthesis when model doesn\'t generate text'));
+  console.log(colors.cyan('\n💡 Key: This stream now includes synthesis when model doesn\'t generate text'));
 }
 
 /**
@@ -203,7 +203,7 @@ async function verboseStateTrackingExample() {
   const timestamp = () => new Date().toISOString().split('T')[1].slice(0, 12);
   
   try {
-    for await (const part of stream.fullStream as AsyncIterable<any>) {
+    for await (const part of stream.stream as AsyncIterable<any>) {
       switch (part.type) {
         case 'start':
           logState('START');
@@ -392,9 +392,9 @@ async function uiSimulationExample() {
 
   renderUI('thinking', 'Processing request...');
 
-  // Use fullStream to track all events including tool calls
+  // Use stream to track all events including tool calls
   try {
-    for await (const part of stream.fullStream as AsyncIterable<any>) {
+    for await (const part of stream.stream as AsyncIterable<any>) {
       switch (part.type) {
         case 'text-delta':
         case 'text-delta-text':
