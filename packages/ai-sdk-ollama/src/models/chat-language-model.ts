@@ -621,7 +621,11 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
               tools,
               warnings,
               response,
-              text,
+              // Keep schema defaults from turning a prose reply into valid output.
+              text:
+                recovery.repaired && !recovery.usedFallback
+                  ? JSON.stringify(recovery.object)
+                  : text,
               recoveryMethod,
               retryCount: attempt,
               errors: errors.length > 0 ? errors : undefined,

@@ -115,6 +115,7 @@ export async function attemptSchemaRecovery(
   object?: unknown;
   error?: string;
   repaired?: boolean;
+  usedFallback?: boolean;
 }> {
   // First, try to parse the raw object with repair if it's a string
   let parsedObject: unknown;
@@ -342,7 +343,12 @@ export async function attemptSchemaRecovery(
                 }
               : fallbacks;
 
-          return { success: true, object: merged, repaired: wasRepaired };
+          return {
+            success: true,
+            object: merged,
+            repaired: wasRepaired,
+            usedFallback: true,
+          };
         } catch {
           return {
             success: false,
