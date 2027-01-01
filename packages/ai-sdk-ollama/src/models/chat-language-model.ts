@@ -590,6 +590,28 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
           originalOptions.abortSignal,
         );
 
+        // The object comes in a later step, after the tool results.
+        const parsedToolCalls = parseOllamaToolCalls(
+          response.message.tool_calls,
+        );
+        if (parsedToolCalls.length > 0) {
+          return buildGenerationResult({
+            modelId: this.modelId,
+            messages,
+            ollamaOptions,
+            format,
+            ollamaTools: tools,
+            warnings,
+            response,
+            parsedToolCalls,
+            completionMethod: 'natural',
+            retryCount: attempt,
+            errors,
+            reliable: false,
+            keep_alive,
+          });
+        }
+
         lastResponse = response;
         const text = response.message.content ?? '';
 
