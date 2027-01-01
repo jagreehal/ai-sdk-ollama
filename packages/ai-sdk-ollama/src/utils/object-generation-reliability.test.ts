@@ -5,6 +5,7 @@ import {
   getRepairFunction,
   parseJSONWithRepair,
 } from './json-text-repair';
+import { attemptSchemaRecovery } from './object-generation-reliability';
 
 describe('Enhanced JSON Repair', () => {
   describe('enhancedRepairText', () => {
@@ -341,7 +342,7 @@ describe('Enhanced JSON Repair', () => {
     it('should handle JSON wrapped in quotes', async () => {
       // Case where model returns: "{\"key\": \"value\"}"
       const input = String.raw`"{\"name\": \"John\", \"age\": 30}"`;
-      const result = await parseJSONWithRepair(input);
+      const result = await parseJSONWithRepair(input, getRepairFunction());
       expect(result.success).toBe(true);
       expect(result.data).toEqual({ name: 'John', age: 30 });
       expect(result.repaired).toBe(true);
@@ -349,7 +350,7 @@ describe('Enhanced JSON Repair', () => {
 
     it('should handle JSON array wrapped in quotes', async () => {
       const input = String.raw`"{\"items\": [1, 2, 3]}"`;
-      const result = await parseJSONWithRepair(input);
+      const result = await parseJSONWithRepair(input, getRepairFunction());
       expect(result.success).toBe(true);
       expect(result.data).toEqual({ items: [1, 2, 3] });
       expect(result.repaired).toBe(true);
@@ -697,4 +698,14 @@ describe('Enhanced JSON Repair', () => {
       expect(parsed).toBe('completely invalid not json at all');
     });
   });
+});
+
+it('rejects a fraction that rounds to an integer even with recovery enabled', async () => {
+  const result = await attemptSchemaRecovery(
+    '9007199254740993.5',
+    { type: 'integer' },
+    { attemptRecovery: true },
+  );
+
+  expect(result.success).toBe(false);
 });

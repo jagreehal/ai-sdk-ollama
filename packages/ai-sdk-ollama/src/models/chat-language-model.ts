@@ -40,8 +40,10 @@ import {
   resolveThink,
 } from './chat-request';
 import {
+  aggregateUsage,
   buildGenerationResult,
   buildObjectGenerationResult,
+  isRepeatedCall,
   parseOllamaToolCalls,
   type GenerateResult,
 } from './chat-result';
@@ -58,6 +60,13 @@ export interface OllamaChatConfig {
  * the top of a retry attempt, and with the caught error from a catch that
  * would otherwise recover.
  */
+/** Requests made for one call, shared by the reliability features. */
+interface Attempts {
+  used: number;
+  max: number;
+  responses: ChatResponse[];
+}
+
 export class OllamaChatLanguageModel implements LanguageModelV4 {
   readonly specificationVersion = 'v4' as const;
 
@@ -128,6 +137,23 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
     const reliabilityEnabled =
       functionTools.length > 0 && (this.settings.reliableToolCalling ?? false);
 
+    const isReliableJSON =
+      options.responseFormat?.type === 'json' &&
+      (this.settings.reliableObjectGeneration ?? true);
+    const objectOptions = resolveObjectGenerationOptions(
+      this.settings.objectGenerationOptions,
+    );
+    const attempts: Attempts = {
+      used: 0,
+      max: isReliableJSON ? Math.max(1, objectOptions.maxRetries) : Infinity,
+      responses: [],
+    };
+    // Replies that were retried cost tokens too.
+    const withTotalUsage = (result: GenerateResult): GenerateResult => ({
+      ...result,
+      usage: aggregateUsage(...attempts.responses),
+    });
+
     if (reliabilityEnabled) {
       try {
         const reliabilityOptions = resolveToolCallingOptions(
@@ -135,19 +161,28 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
         );
         const toolDefinitions = createToolDefinitionMap(functionTools);
 
-        return await this.callWithReliableToolHandling({
-          messages,
-          ollamaOptions,
-          format,
-          ollamaTools: tools,
-          warnings,
-          originalOptions: options,
-          toolDefinitions,
-          reliabilityOptions,
-          keep_alive,
-        });
+        return withTotalUsage(
+          await this.callWithReliableToolHandling({
+            messages,
+            ollamaOptions,
+            format,
+            ollamaTools: tools,
+            warnings,
+            originalOptions: options,
+            toolDefinitions,
+            reliabilityOptions,
+            attempts,
+            keep_alive,
+          }),
+        );
       } catch (error) {
         rethrowIfAborted(options.abortSignal, error);
+        if (attempts.used >= attempts.max) {
+          throw new OllamaError({
+            message: error instanceof Error ? error.message : String(error),
+            cause: error,
+          });
+        }
         if (this.settings.reliableToolCalling === true) {
           console.warn(
             'Reliable tool calling skipped:',
@@ -158,36 +193,30 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
     }
 
     // Check for reliable object generation
-    const isObjectGeneration =
-      options.responseFormat?.type === 'json' &&
-      'schema' in options.responseFormat &&
-      options.responseFormat.schema;
-    const objectReliabilityEnabled =
-      isObjectGeneration && (this.settings.reliableObjectGeneration ?? true);
-
-    if (
-      objectReliabilityEnabled &&
-      options.responseFormat?.type === 'json' &&
-      'schema' in options.responseFormat &&
-      options.responseFormat.schema
-    ) {
+    if (options.responseFormat?.type === 'json' && isReliableJSON) {
+      const { schema } = options.responseFormat;
       try {
-        const objectOptions = resolveObjectGenerationOptions(
-          this.settings.objectGenerationOptions,
+        return withTotalUsage(
+          await this.callWithReliableObjectGeneration({
+            messages,
+            ollamaOptions,
+            format,
+            tools,
+            warnings,
+            originalOptions: options,
+            schema: schema ?? {},
+            objectOptions: {
+              ...objectOptions,
+              // Without a schema there are no default values to fall back to.
+              useFallbacks: objectOptions.useFallbacks && schema !== undefined,
+            },
+            attempts,
+            keep_alive,
+          }),
         );
-        return await this.callWithReliableObjectGeneration({
-          messages,
-          ollamaOptions,
-          format,
-          tools,
-          warnings,
-          originalOptions: options,
-          schema: options.responseFormat.schema,
-          objectOptions,
-          keep_alive,
-        });
       } catch (error) {
         rethrowIfAborted(options.abortSignal, error);
+        if (error instanceof OllamaError) throw error;
         if (this.settings.reliableObjectGeneration === true) {
           console.warn(
             'Reliable object generation skipped:',
@@ -214,22 +243,25 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
         },
         options.abortSignal,
       );
+      attempts.responses.push(response);
 
-      return buildGenerationResult({
-        modelId: this.modelId,
-        messages,
-        ollamaOptions,
-        format,
-        ollamaTools: tools,
-        warnings,
-        response,
-        parsedToolCalls: parseOllamaToolCalls(response.message.tool_calls),
-        completionMethod: 'natural',
-        retryCount: 0,
-        errors: [],
-        reliable: false,
-        keep_alive,
-      });
+      return withTotalUsage(
+        buildGenerationResult({
+          modelId: this.modelId,
+          messages,
+          ollamaOptions,
+          format,
+          ollamaTools: tools,
+          warnings,
+          response,
+          parsedToolCalls: parseOllamaToolCalls(response.message.tool_calls),
+          completionMethod: 'natural',
+          retryCount: 0,
+          errors: [],
+          reliable: false,
+          keep_alive,
+        }),
+      );
     } catch (error) {
       throw new OllamaError({
         message: error instanceof Error ? error.message : String(error),
@@ -244,6 +276,8 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
     toolResults: Awaited<ReturnType<typeof executeReliableToolCalls>>;
     originalOptions: LanguageModelV4CallOptions;
     format?: string | Record<string, unknown>;
+    /** Collects the response, for the token usage. */
+    responses: ChatResponse[];
     keep_alive?: string | number;
   }): Promise<{ text: string; response: ChatResponse } | undefined> {
     const {
@@ -252,6 +286,7 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
       toolResults,
       originalOptions,
       format,
+      responses,
       keep_alive,
     } = parameters;
 
@@ -287,6 +322,7 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
           },
           callOptions.abortSignal ?? originalOptions.abortSignal,
         );
+        responses.push(followUpResponse);
 
         const followUpText = followUpResponse.message.content ?? '';
 
@@ -330,6 +366,94 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
     };
   }
 
+  /**
+   * The repaired text when JSON was asked for, or the text itself, and why it
+   * does not fit the schema, if so. `isDamaged` is for text nobody can read, as
+   * opposed to a refusal or JSON of the wrong type.
+   */
+  private async repairJSONReply(
+    text: string,
+    { responseFormat, abortSignal }: LanguageModelV4CallOptions,
+  ): Promise<{ text: string; error?: string; isDamaged?: boolean }> {
+    if (
+      responseFormat?.type !== 'json' ||
+      this.settings.reliableObjectGeneration === false
+    ) {
+      return { text };
+    }
+    const recovery = await attemptSchemaRecovery(
+      text,
+      responseFormat.schema ?? {},
+      {
+        ...resolveObjectGenerationOptions(
+          this.settings.objectGenerationOptions,
+        ),
+        attemptRecovery: false,
+      },
+    );
+    rethrowIfAborted(abortSignal);
+    return recovery.success
+      ? { text: recovery.text ?? text }
+      : {
+          text,
+          error: recovery.error,
+          isDamaged: recovery.repaired === undefined,
+        };
+  }
+
+  /**
+   * Ask for the answer from tool results until it fits or the attempts run out.
+   * Only the question is repeated, because starting over could run the tools
+   * again. With `mustAnswer`, empty and failed replies are asked again too.
+   */
+  private async askUntilAnswered(parameters: {
+    askForAnswer: () => Promise<
+      { text: string; response: ChatResponse } | undefined
+    >;
+    mustAnswer: boolean;
+    originalOptions: LanguageModelV4CallOptions;
+    attempts: Attempts;
+    maxAttempts: number;
+    errors: string[];
+  }): Promise<
+    { response: ChatResponse; text: string; isDamaged?: boolean } | undefined
+  > {
+    const { askForAnswer, mustAnswer, originalOptions, attempts, errors } =
+      parameters;
+    let answer:
+      { response: ChatResponse; text: string; isDamaged?: boolean } | undefined;
+
+    for (;;) {
+      rethrowIfAborted(originalOptions.abortSignal);
+      let error = 'forced completion returned no final response';
+      let isFinal = false;
+      try {
+        const followUp = await askForAnswer();
+        if (followUp?.text.trim()) {
+          const reply = await this.repairJSONReply(
+            followUp.text,
+            originalOptions,
+          );
+          // A damaged retry says less than the refusal before it.
+          if (!answer || answer.isDamaged || !reply.isDamaged) {
+            answer = { ...reply, response: followUp.response };
+          }
+          if (!reply.error) return answer;
+          error = reply.error;
+        } else {
+          isFinal = !mustAnswer && !answer;
+        }
+      } catch (error_) {
+        rethrowIfAborted(originalOptions.abortSignal, error_);
+        if (!mustAnswer && !answer) throw error_;
+        error = error_ instanceof Error ? error_.message : String(error_);
+      }
+      errors.push(`Attempt ${attempts.used}: ${error}`);
+      if (isFinal || attempts.used >= parameters.maxAttempts) return answer;
+      attempts.used++;
+    }
+  }
+
   private async callWithReliableToolHandling(parameters: {
     messages: OllamaMessage[];
     ollamaOptions: Record<string, unknown>;
@@ -339,6 +463,8 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
     originalOptions: LanguageModelV4CallOptions;
     toolDefinitions: Record<string, ToolDefinition>;
     reliabilityOptions: ResolvedToolCallingOptions;
+    /** Shared with object generation, so that JSON output has one limit. */
+    attempts: Attempts;
     keep_alive?: string | number;
   }): Promise<GenerateResult> {
     const {
@@ -350,6 +476,7 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
       originalOptions,
       toolDefinitions,
       reliabilityOptions,
+      attempts,
       keep_alive,
     } = parameters;
 
@@ -357,12 +484,16 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
 
     const errors: string[] = [];
     let lastResponse: ChatResponse | undefined;
+    let hasRealReply = false;
+    let executedResults:
+      Awaited<ReturnType<typeof executeReliableToolCalls>> | undefined;
+    let maxAttempts = Math.min(
+      reliabilityOptions.maxRetries ?? 3,
+      attempts.max,
+    );
 
-    for (
-      let attempt = 1;
-      attempt <= (reliabilityOptions.maxRetries ?? 3);
-      attempt++
-    ) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      attempts.used = attempt;
       rethrowIfAborted(originalOptions.abortSignal);
 
       const response = await this.chat(
@@ -380,12 +511,35 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
         },
         originalOptions.abortSignal,
       );
-
-      lastResponse = response;
+      attempts.responses.push(response);
 
       const parsedToolCalls = parseOllamaToolCalls(response.message.tool_calls);
       const text = response.message.content ?? '';
       const hasText = text.trim().length > 0;
+
+      // Text next to a tool call is not the final answer.
+      const reply =
+        parsedToolCalls.length === 0
+          ? await this.repairJSONReply(text, originalOptions)
+          : { text };
+
+      // An empty or damaged retry says less than the refusal before it.
+      const saysLess = !hasText || (reply.isDamaged && hasRealReply);
+      if (!lastResponse || parsedToolCalls.length > 0 || !saysLess) {
+        lastResponse = response;
+      }
+      if (hasText && reply.error && !reply.isDamaged) hasRealReply = true;
+
+      if (hasText && reply.error) {
+        errors.push(`Attempt ${attempt}: ${reply.error}`);
+      }
+      if (reply.error && attempt < attempts.max) {
+        // No tool was called, so from here only the limit for JSON applies.
+        maxAttempts = attempts.max;
+        if (hasText) continue;
+      }
+
+      if (hasText && lastResponse !== response) break;
 
       if (hasText) {
         return buildGenerationResult({
@@ -401,6 +555,7 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
           retryCount: attempt,
           errors,
           reliable: true,
+          finalTextOverride: reply.text,
           keep_alive,
         });
       }
@@ -432,7 +587,7 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
             parsedToolCalls.length > 0 &&
             Object.keys(toolDefinitions).length > 0
           ) {
-            const executedResults = await executeReliableToolCalls(
+            executedResults = await executeReliableToolCalls(
               parsedToolCalls.map(({ toolName, input }) => ({
                 toolName,
                 input,
@@ -446,6 +601,9 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
             }));
           }
 
+          // A retry could only lose the tool call.
+          if (toolResults.length === 0 && parsedToolCalls.length > 0) break;
+
           if (toolResults.length === 0) {
             errors.push(
               `Attempt ${attempt}: unable to synthesize final response without tool results`,
@@ -453,19 +611,31 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
             continue;
           }
 
-          const followUpData = await this.performForceCompletion({
-            messages,
-            ollamaOptions,
-            toolResults,
+          const askForAnswer = () =>
+            this.performForceCompletion({
+              messages,
+              ollamaOptions,
+              toolResults,
+              originalOptions,
+              format:
+                originalOptions.responseFormat?.type === 'json'
+                  ? format
+                  : undefined,
+              responses: attempts.responses,
+              keep_alive,
+            });
+          const haveToolsRun = !!executedResults?.length;
+          const answer = await this.askUntilAnswered({
+            askForAnswer,
+            mustAnswer: haveToolsRun,
             originalOptions,
-            format:
-              originalOptions.responseFormat?.type === 'json'
-                ? format
-                : undefined,
-            keep_alive,
+            attempts,
+            maxAttempts,
+            errors,
           });
+          attempt = attempts.used;
 
-          if (followUpData && followUpData.text.trim().length > 0) {
+          if (answer) {
             return buildGenerationResult({
               modelId: this.modelId,
               messages,
@@ -474,21 +644,21 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
               ollamaTools,
               warnings,
               response,
-              followUpResponse: followUpData.response,
-              parsedToolCalls,
+              followUpResponse: answer.response,
+              parsedToolCalls: haveToolsRun
+                ? []
+                : parsedToolCalls.filter(
+                    (call) => !isRepeatedCall(call, originalOptions.prompt),
+                  ),
               completionMethod: 'forced',
               retryCount: attempt,
               errors,
               toolResults,
               reliable: true,
-              finalTextOverride: followUpData.text,
+              finalTextOverride: answer.text,
               keep_alive,
             });
           }
-
-          errors.push(
-            `Attempt ${attempt}: forced completion returned no final response`,
-          );
         } catch (error) {
           rethrowIfAborted(originalOptions.abortSignal, error);
           errors.push(
@@ -503,13 +673,16 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
             parsedToolCalls.length > 0 ? ' after executing tools' : ''
           }`,
         );
+        // The caller wants to handle the tool call, and a retry could lose it.
+        if (parsedToolCalls.length > 0) break;
       }
     }
 
     if (lastResponse) {
-      const parsedToolCalls = parseOllamaToolCalls(
-        lastResponse.message.tool_calls,
-      );
+      // The caller must not run a tool again that has run here.
+      const parsedToolCalls = executedResults?.length
+        ? []
+        : parseOllamaToolCalls(lastResponse.message.tool_calls);
       return buildGenerationResult({
         modelId: this.modelId,
         messages,
@@ -519,8 +692,9 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
         warnings,
         response: lastResponse,
         parsedToolCalls,
+        toolResults: executedResults,
         completionMethod: 'incomplete',
-        retryCount: reliabilityOptions.maxRetries ?? 3,
+        retryCount: attempts.used,
         errors,
         reliable: true,
         keep_alive,
@@ -544,13 +718,14 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
       Required<
         Pick<
           ObjectGenerationOptions,
-          | 'maxRetries'
           | 'attemptRecovery'
           | 'useFallbacks'
           | 'fixTypeMismatches'
           | 'enableTextRepair'
         >
       >;
+    /** Shared with reliable tool calling, so that there is one limit. */
+    attempts: Attempts;
     keep_alive?: string | number;
   }): Promise<GenerateResult> {
     const {
@@ -562,6 +737,7 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
       originalOptions,
       schema,
       objectOptions,
+      attempts,
       keep_alive,
     } = parameters;
 
@@ -569,8 +745,13 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
 
     const errors: string[] = [];
     let lastResponse: ChatResponse | undefined;
+    // The last reply that says something, e.g. a refusal or a tool call. Neither
+    // default values nor a later empty or damaged reply may replace it.
+    let realReply: ChatResponse | undefined;
+    let lastError: OllamaError | undefined;
 
-    for (let attempt = 1; attempt <= objectOptions.maxRetries; attempt++) {
+    for (let attempt = 1; attempts.used < attempts.max; attempt++) {
+      attempts.used++;
       rethrowIfAborted(originalOptions.abortSignal);
 
       try {
@@ -589,46 +770,34 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
           },
           originalOptions.abortSignal,
         );
+        attempts.responses.push(response);
 
-        // The object comes in a later step, after the tool results.
-        const parsedToolCalls = parseOllamaToolCalls(
-          response.message.tool_calls,
-        );
-        if (parsedToolCalls.length > 0) {
-          return buildGenerationResult({
-            modelId: this.modelId,
-            messages,
-            ollamaOptions,
-            format,
-            ollamaTools: tools,
-            warnings,
-            response,
-            parsedToolCalls,
-            completionMethod: 'natural',
-            retryCount: attempt,
-            errors,
-            reliable: false,
-            keep_alive,
-          });
-        }
-
-        lastResponse = response;
+        lastError = undefined;
         const text = response.message.content ?? '';
 
+        if (parseOllamaToolCalls(response.message.tool_calls).length > 0) {
+          realReply = response;
+          break;
+        }
+
         if (text.trim().length === 0) {
+          lastResponse ??= response;
           errors.push(`Attempt ${attempt}: empty response from model`);
           continue;
         }
+        lastResponse = response;
 
         // Try to validate the JSON against the schema
         try {
           const recovery = await attemptSchemaRecovery(
             text,
             schema,
-            objectOptions,
+            // Past repair, recovery can only invent values, so retry instead.
+            { ...objectOptions, attemptRecovery: false },
           );
+          rethrowIfAborted(originalOptions.abortSignal);
 
-          if (recovery.success && recovery.object) {
+          if (recovery.success) {
             // Successfully validated!
             const recoveryMethod = recovery.repaired
               ? 'text_repair'
@@ -643,17 +812,16 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
               tools,
               warnings,
               response,
-              // Keep schema defaults from turning a prose reply into valid output.
-              text:
-                recovery.repaired && !recovery.usedFallback
-                  ? JSON.stringify(recovery.object)
-                  : text,
+              // Not `recovery.object`: parsing rounds large integers.
+              text: recovery.text ?? text,
               recoveryMethod,
-              retryCount: attempt,
+              retryCount: attempts.used,
               errors: errors.length > 0 ? errors : undefined,
               keep_alive,
             });
           } else {
+            // `repaired` is only set once the reply has been read.
+            if (recovery.repaired !== undefined) realReply = response;
             errors.push(
               `Attempt ${attempt}: schema validation failed - ${recovery.error}`,
             );
@@ -665,6 +833,10 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
         }
       } catch (error) {
         rethrowIfAborted(originalOptions.abortSignal, error);
+        lastError = new OllamaError({
+          message: error instanceof Error ? error.message : String(error),
+          cause: error,
+        });
         errors.push(
           `Attempt ${attempt}: generation failed - ${error instanceof Error ? error.message : String(error)}`,
         );
@@ -673,8 +845,11 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
 
     rethrowIfAborted(originalOptions.abortSignal);
 
+    // Neither fallback values nor an earlier reply should hide a failed request.
+    if (lastError) throw lastError;
+
     // If all attempts failed, try fallback values if enabled
-    if (objectOptions.useFallbacks) {
+    if (objectOptions.useFallbacks && !realReply) {
       try {
         const fallbackObject = generateFallbackValues(schema);
         const recovery = await attemptSchemaRecovery(
@@ -694,7 +869,7 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
             response: lastResponse,
             text: JSON.stringify(recovery.object),
             recoveryMethod: 'fallback',
-            retryCount: objectOptions.maxRetries,
+            retryCount: attempts.used,
             errors,
             keep_alive,
           });
@@ -706,8 +881,28 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
       }
     }
 
+    // A tool call, or out of attempts: hand back the reply.
+    const finalResponse = realReply ?? lastResponse;
+    if (finalResponse) {
+      return buildGenerationResult({
+        modelId: this.modelId,
+        messages,
+        ollamaOptions,
+        format,
+        ollamaTools: tools,
+        warnings,
+        response: finalResponse,
+        parsedToolCalls: parseOllamaToolCalls(finalResponse.message.tool_calls),
+        completionMethod: 'natural',
+        retryCount: attempts.used,
+        errors,
+        reliable: false,
+        keep_alive,
+      });
+    }
+
     throw new Error(
-      `Object generation failed after ${objectOptions.maxRetries} attempts. Errors: ${errors.join(', ')}`,
+      `Object generation failed after ${attempts.used} attempts. Errors: ${errors.join(', ')}`,
     );
   }
 

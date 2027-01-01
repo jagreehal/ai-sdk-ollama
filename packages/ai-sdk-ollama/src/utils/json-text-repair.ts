@@ -10,6 +10,16 @@
 
 import { safeParseJSON } from '@ai-sdk/provider-utils';
 import { jsonrepair } from 'jsonrepair';
+import { hasKeyInArray, isRepairedProse } from './json-prose';
+import {
+  removeSignOff,
+  restoreBraces,
+  restoreOpeningBracket,
+  separateValues,
+  unwrapReply,
+} from './json-reply';
+import { matchesSchemaType } from './json-schema-coercion';
+import { outlineOf, removeUnreadableComments } from './json-tokens';
 
 const WHITESPACE_CHARS = new Set([' ', '\t', '\n']);
 const STRUCTURAL_CLOSE_CHARS = new Set(['}', ']']);
@@ -386,6 +396,96 @@ function replaceSmartQuotesOutsideStrings(text: string): string {
 }
 
 /**
+ * Convert single-quoted strings to double-quoted. Handles escaped quotes, and
+ * doesn't touch single quotes inside double-quoted strings.
+ */
+function convertSingleQuotes(text: string): string {
+  let result = '';
+  let index = 0;
+  let inDoubleQuote = false;
+  let escaped = false;
+
+  while (index < text.length) {
+    const char = text[index];
+
+    if (escaped) {
+      result += '\\' + char;
+      escaped = false;
+      index++;
+      continue;
+    }
+
+    if (char === '\\') {
+      escaped = true;
+      index++;
+      continue;
+    }
+
+    if (char === '"' && !escaped) {
+      inDoubleQuote = !inDoubleQuote;
+      result += char;
+      index++;
+      continue;
+    }
+
+    if (char === "'" && !inDoubleQuote) {
+      result += '"';
+      index++;
+      let singleQuoteEscaped = false;
+      while (index < text.length) {
+        const innerChar = text[index];
+
+        if (singleQuoteEscaped) {
+          // Keep escaped characters, but change \' to just '
+          result +=
+            innerChar === "'"
+              ? "'" // Don't need to escape single quote in double-quoted string
+              : '\\' + innerChar;
+          singleQuoteEscaped = false;
+          index++;
+          continue;
+        }
+
+        if (innerChar === '\\') {
+          singleQuoteEscaped = true;
+          index++;
+          continue;
+        }
+
+        if (innerChar === "'") {
+          result += '"';
+          index++;
+          break;
+        }
+
+        // Need to escape double quotes when converting from single to double quotes
+        result += innerChar === '"' ? String.raw`\"` : innerChar;
+        index++;
+      }
+      continue;
+    }
+
+    result += char;
+    index++;
+  }
+  return result;
+}
+
+/** `replaceAll` that leaves double-quoted strings alone. */
+function replaceOutsideStrings(
+  text: string,
+  pattern: RegExp,
+  replacement: string,
+): string {
+  return text
+    .split(/("(?:[^"\\]|\\.)*")/s)
+    .map((part, index) =>
+      index % 2 === 1 ? part : part.replaceAll(pattern, replacement),
+    )
+    .join('');
+}
+
+/**
  * Handles common JSON issues from LLM outputs
  */
 export async function enhancedRepairText(options: {
@@ -518,115 +618,41 @@ export async function enhancedRepairText(options: {
     repaired = replacePythonConstantsOutsideStrings(repaired);
 
     // 6. Fix single quotes to double quotes (for keys and string values)
-    // Walk through and convert single-quoted strings to double-quoted
-    // This properly handles escaped quotes and doesn't touch single quotes inside double-quoted strings
-    let result = '';
-    let index = 0;
-    let inDoubleQuote = false;
-    let escaped = false;
-
-    while (index < repaired.length) {
-      const char = repaired[index];
-
-      // Handle escape sequences
-      if (escaped) {
-        result += '\\' + char;
-        escaped = false;
-        index++;
-        continue;
-      }
-
-      if (char === '\\') {
-        escaped = true;
-        index++;
-        continue;
-      }
-
-      // Track when we're inside double-quoted strings
-      if (char === '"' && !escaped) {
-        inDoubleQuote = !inDoubleQuote;
-        result += char;
-        index++;
-        continue;
-      }
-
-      // Only convert single quotes when we're NOT inside a double-quoted string
-      if (char === "'" && !inDoubleQuote) {
-        // Start of single-quoted string - convert to double quotes
-        result += '"';
-        index++;
-        let singleQuoteEscaped = false;
-        while (index < repaired.length) {
-          const innerChar = repaired[index];
-
-          if (singleQuoteEscaped) {
-            // Keep escaped characters, but change \' to just '
-            result +=
-              innerChar === "'"
-                ? "'" // Don't need to escape single quote in double-quoted string
-                : '\\' + innerChar;
-            singleQuoteEscaped = false;
-            index++;
-            continue;
-          }
-
-          if (innerChar === '\\') {
-            singleQuoteEscaped = true;
-            index++;
-            continue;
-          }
-
-          if (innerChar === "'") {
-            // End of single-quoted string
-            result += '"';
-            index++;
-            break;
-          }
-
-          // Need to escape double quotes when converting from single to double quotes
-          result += innerChar === '"' ? String.raw`\"` : innerChar;
-          index++;
-        }
-        continue;
-      }
-
-      // Regular character
-      result += char;
-      index++;
-    }
-    repaired = result;
+    repaired = convertSingleQuotes(repaired);
 
     // 7. Fix unquoted keys
-    repaired = repaired.replaceAll(
-      /([{,]\s*)([a-zA-Z_$][a-zA-Z0-9_$]*|\d+)\s*:/g,
+    repaired = replaceOutsideStrings(
+      repaired,
+      /([{,]\s*)([\p{L}_$][\p{L}\p{N}_$]*|\d+)\s*:/gu,
       '$1"$2":',
     );
 
     // 8. Remove trailing commas before closing braces/brackets
-    repaired = repaired.replaceAll(/,(\s*[}\]])/g, '$1');
+    repaired = replaceOutsideStrings(repaired, /,(\s*[}\]])/g, '$1');
 
     // 9. Remove leading commas after opening braces/brackets
-    repaired = repaired.replaceAll(/([{[]\s*),/g, '$1');
+    repaired = replaceOutsideStrings(repaired, /([{[]\s*),/g, '$1');
 
     // 10. Fix special whitespace characters (non-breaking space, etc.)
-    repaired = repaired.replaceAll(
+    repaired = replaceOutsideStrings(
+      repaired,
       /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g,
       ' ',
     );
 
     // 11. Handle common ellipsis patterns [...] or {...} that models sometimes add
-    repaired = repaired.replaceAll(/,?\s*\.\.\.[\s,]*/g, '');
+    repaired = replaceOutsideStrings(repaired, /,?\s*\.\.\.[\s,]*/g, '');
 
     // 12. Fix incomplete objects - count and balance braces
-    const openBraces = (repaired.match(/\{/g) || []).length;
-    const closeBraces = (repaired.match(/\}/g) || []).length;
+    const openBraces = (outlineOf(repaired).match(/\{/g) || []).length;
+    const closeBraces = (outlineOf(repaired).match(/\}/g) || []).length;
     if (openBraces > closeBraces) {
       repaired += '}'.repeat(openBraces - closeBraces);
     }
 
     // 13. Fix incomplete arrays - count and balance brackets
-    const openBrackets = (repaired.match(/\[/g) || []).length;
-    const closeBrackets = (repaired.match(/\]/g) || []).length;
+    const openBrackets = (outlineOf(repaired).match(/\[/g) || []).length;
+    const closeBrackets = (outlineOf(repaired).match(/\]/g) || []).length;
     if (openBrackets > closeBrackets) {
       repaired += ']'.repeat(openBrackets - closeBrackets);
     }
@@ -643,16 +669,17 @@ export async function enhancedRepairText(options: {
         let extracted = jsonMatch[0];
 
         // Apply basic fixes
-        extracted = extracted.replaceAll(/,(\s*[}\]])/g, '$1');
-        extracted = extracted.replaceAll("'", '"');
-        extracted = extracted.replaceAll(
-          /([{,]\s*)([a-zA-Z_$][a-zA-Z0-9_$]*|\d+)\s*:/g,
+        extracted = convertSingleQuotes(extracted);
+        extracted = replaceOutsideStrings(extracted, /,(\s*[}\]])/g, '$1');
+        extracted = replaceOutsideStrings(
+          extracted,
+          /([{,]\s*)([\p{L}_$][\p{L}\p{N}_$]*|\d+)\s*:/gu,
           '$1"$2":',
         );
 
         // Balance braces
-        const openBraces = (extracted.match(/\{/g) || []).length;
-        const closeBraces = (extracted.match(/\}/g) || []).length;
+        const openBraces = (outlineOf(extracted).match(/\{/g) || []).length;
+        const closeBraces = (outlineOf(extracted).match(/\}/g) || []).length;
         if (openBraces > closeBraces) {
           extracted += '}'.repeat(openBraces - closeBraces);
         }
@@ -678,16 +705,27 @@ export async function cascadeRepairText(options: {
   /** JSON Schema or Zod schema describing the expected output. */
   schema?: unknown;
 }): Promise<string | null> {
-  const { text } = options;
+  const json = removeUnreadableComments(
+    removeSignOff(unwrapReply(options.text, options.schema)),
+  );
+  const text =
+    restoreBraces(json, options.schema) ?? restoreOpeningBracket(json);
   try {
-    const repairedText = jsonrepair(text);
+    // Checked first: jsonrepair rejects valid JSON such as `{"a": "x {"}`.
+    JSON.parse(text);
+    return text;
+  } catch {
+    // pass
+  }
+  try {
+    const repairedText = jsonrepair(separateValues(text));
     JSON.parse(repairedText);
     return repairedText;
   } catch {
     // pass
   }
   try {
-    return await enhancedRepairText(options);
+    return await enhancedRepairText({ ...options, text });
   } catch {
     return null;
   }
@@ -799,34 +837,34 @@ export async function parseJSONWithRepair(
 ): Promise<{
   success: boolean;
   data?: unknown;
+  /** The JSON text `data` was parsed from. */
+  text?: string;
   error?: Error;
   repaired?: boolean;
 }> {
+  // Unwrapping is a repair, and wrong when the schema may want the string.
+  const canUnwrap =
+    repairFunction !== undefined &&
+    (schema === undefined || !matchesSchemaType('', schema));
+
+  // JSON wrapped in quotes: "{\"key\": \"value\"}". It may be damaged as well.
+  const unwrapString = async (value: unknown) => {
+    const inner = typeof value === 'string' ? value.trim() : '';
+    if (!/^(?:\{.*\}|\[.*\])$/s.test(inner)) return undefined;
+    // Without a schema, a string such as "[,]" may be meant as one.
+    const repair = schema === undefined ? undefined : repairFunction;
+    const result = await parseJSONWithRepair(inner, repair, schema);
+    return result.success ? { ...result, repaired: true } : undefined;
+  };
+
   // First try parsing with safeParseJSON (from AI SDK provider-utils)
   const parseResult = await safeParseJSON({ text });
 
   if (parseResult.success) {
-    // Check if the parsed result is a string that looks like JSON
-    // This handles cases where the model returns JSON wrapped in quotes: "{\"key\": \"value\"}"
-    if (typeof parseResult.value === 'string') {
-      const trimmed = parseResult.value.trim();
-      // Check if it looks like JSON (starts with { or [)
-      if (
-        (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
-        (trimmed.startsWith('[') && trimmed.endsWith(']'))
-      ) {
-        const reparsedResult = await safeParseJSON({ text: trimmed });
-        if (reparsedResult.success) {
-          return {
-            success: true,
-            data: reparsedResult.value,
-            repaired: true,
-          };
-        }
-      }
-    }
+    const inner = canUnwrap && (await unwrapString(parseResult.value));
+    if (inner) return inner;
 
-    return { success: true, data: parseResult.value };
+    return { success: true, data: parseResult.value, text };
   }
 
   // If parsing failed and repair function is provided, try to repair
@@ -842,27 +880,26 @@ export async function parseJSONWithRepair(
         const repairedResult = await safeParseJSON({ text: repairedText });
 
         if (repairedResult.success) {
-          // Also check if the repaired data is a string that needs re-parsing
-          if (typeof repairedResult.value === 'string') {
-            const trimmed = repairedResult.value.trim();
-            if (
-              (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
-              (trimmed.startsWith('[') && trimmed.endsWith(']'))
-            ) {
-              const reparsedResult = await safeParseJSON({ text: trimmed });
-              if (reparsedResult.success) {
-                return {
-                  success: true,
-                  data: reparsedResult.value,
-                  repaired: true,
-                };
-              }
-            }
+          if (
+            repairFunction === cascadeRepairText &&
+            (hasKeyInArray(text) ||
+              isRepairedProse(text, repairedResult.value, schema))
+          ) {
+            return {
+              success: false,
+              error: new Error('Reply cannot be read as JSON'),
+              repaired: false,
+            };
           }
+
+          // The repaired data may also be a string that needs re-parsing
+          const inner = canUnwrap && (await unwrapString(repairedResult.value));
+          if (inner) return inner;
 
           return {
             success: true,
             data: repairedResult.value,
+            text: repairedText.trim(),
             repaired: true,
           };
         }

@@ -8,7 +8,7 @@ function generateProfile(
   content: string,
   objectGenerationOptions?: ObjectGenerationOptions,
 ) {
-  mockChat.mockResolvedValueOnce({
+  mockChat.mockResolvedValue({
     model: 'llama3.2',
     created_at: new Date(),
     message: { role: 'assistant', content },
