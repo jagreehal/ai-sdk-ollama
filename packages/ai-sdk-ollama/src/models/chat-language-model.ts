@@ -71,12 +71,9 @@ export class OllamaChatLanguageModel implements LanguageModelV4 {
   readonly specificationVersion = 'v4' as const;
 
   // V3 uses supportedUrls with media type patterns as keys
-  // Ollama supports images via URLs, files, and base64
+  // Ollama reads base64 images only, so the AI SDK has to download other URLs
   readonly supportedUrls: Record<string, RegExp[]> = {
-    'image/*': [
-      /^https?:\/\/.*\.(jpg|jpeg|png|gif|webp|bmp|svg)(\?.*)?$/i,
-      /^data:image\/[^;]+;base64,/i, // Data URLs
-    ],
+    'image/*': [/^data:image\/[^;]+;base64,/i],
   };
 
   constructor(

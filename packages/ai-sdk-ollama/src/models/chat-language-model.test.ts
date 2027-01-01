@@ -4,6 +4,7 @@ import {
   LanguageModelV4CallOptions,
   LanguageModelV4FunctionTool,
 } from '@ai-sdk/provider';
+import { generateText } from 'ai';
 import { ChatResponse } from 'ollama';
 import { OllamaChatSettings } from '../provider';
 import {
@@ -31,11 +32,39 @@ describe('OllamaChatLanguageModel: doGenerate', () => {
     it('should have correct supportedUrls for V3 spec', () => {
       // V3 uses media type patterns as keys (e.g., 'image/*')
       expect(model.supportedUrls).toEqual({
-        'image/*': [
-          /^https?:\/\/.*\.(jpg|jpeg|png|gif|webp|bmp|svg)(\?.*)?$/i,
-          /^data:image\/[^;]+;base64,/i,
-        ],
+        'image/*': [/^data:image\/[^;]+;base64,/i],
       });
+    });
+
+    it('should send the bytes of an image URL', async () => {
+      vi.mocked(mockChat).mockResolvedValueOnce({
+        model: 'llama3.2',
+        created_at: new Date(),
+        message: { role: 'assistant', content: 'A cat' },
+        done: true,
+      });
+
+      await generateText({
+        model,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'image', image: new URL('https://example.com/cat.jpg') },
+            ],
+          },
+        ],
+        experimental_download: async (downloads) =>
+          downloads.map(({ isUrlSupportedByModel }) =>
+            isUrlSupportedByModel
+              ? null
+              : { data: new Uint8Array([1, 2, 3]), mediaType: 'image/jpeg' },
+          ),
+      });
+
+      expect(vi.mocked(mockChat).mock.calls[0]?.[0].messages[0].images).toEqual(
+        ['AQID'],
+      );
     });
 
     it('should respect structured outputs setting', () => {
