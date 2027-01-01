@@ -1,4 +1,5 @@
 import { expect, vi, type Mock } from 'vitest';
+import type { JSONSchema7 } from '@ai-sdk/provider';
 import { ChatResponse, Ollama } from 'ollama';
 import { convertArrayToAsyncIterable } from '@ai-sdk/provider-utils/test';
 import type { AbortableStream } from '../ollama-client';
@@ -51,4 +52,29 @@ export function createExpectedUsage(inputTokens: number, outputTokens: number) {
     },
     raw: expect.any(Object),
   };
+}
+
+/** Ask for a person, or for `schema`, and return the text made from `reply`. */
+export async function generateText(
+  reply: string,
+  settings?: Parameters<typeof createModel>[0],
+  schema: JSONSchema7 = {
+    type: 'object',
+    properties: { name: { type: 'string' }, age: { type: 'number' } },
+    required: ['name', 'age'],
+  },
+) {
+  vi.mocked(mockChat).mockResolvedValue({
+    model: 'llama3.2',
+    created_at: new Date('2026-12-31T00:00:00Z'),
+    message: { role: 'assistant', content: reply },
+    done: true,
+    done_reason: 'stop',
+  } as unknown as ChatResponse as never);
+
+  const { content } = await createModel(settings).doGenerate({
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'A person' }] }],
+    responseFormat: { type: 'json', schema },
+  });
+  return content[0]?.type === 'text' ? content[0].text : undefined;
 }

@@ -270,7 +270,7 @@ export interface OllamaChatSettings extends Pick<
 
   /**
    * Enable reliable object generation with retry and repair mechanisms.
-   * Defaults to true whenever JSON schemas are used; set to false to opt out.
+   * Defaults to true for all JSON output, with or without a schema; set to false to opt out.
    */
   reliableObjectGeneration?: boolean;
 

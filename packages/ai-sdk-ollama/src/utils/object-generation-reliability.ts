@@ -12,11 +12,20 @@
 
 import type { JSONSchema7 } from '@ai-sdk/provider';
 import {
-  coerceToSchemaType,
+  findReshape,
   fixTypeMismatches,
   generateFallbackValues,
+  itemsFit,
   isZodSchema,
+  matchesSchemaType,
+  matchesType,
 } from './json-schema-coercion';
+import {
+  isWholeNumber,
+  parseKeepingFractions,
+  reshapeJSONText,
+} from './json-numbers';
+import { looksLikeJSON } from './json-prose';
 import {
   getRepairFunction,
   parseJSONWithRepair,
@@ -30,12 +39,14 @@ export interface ObjectGenerationOptions {
   maxRetries?: number;
 
   /**
-   * Whether to attempt schema recovery when validation fails
+   * Whether to attempt schema recovery when validation fails.
+   * Applies to fallback values only: a model reply of the wrong type is retried.
    */
   attemptRecovery?: boolean;
 
   /**
-   * Whether to use fallback values for failed generations
+   * Whether to use fallback values when no reply could be read. They never
+   * replace a refusal, or JSON that only needed the repair you turned off.
    */
   useFallbacks?: boolean;
 
@@ -50,7 +61,8 @@ export interface ObjectGenerationOptions {
   generationTimeout?: number;
 
   /**
-   * Whether to validate and fix type mismatches
+   * Whether to validate and fix type mismatches during schema recovery.
+   * Values in a model reply are returned as the model wrote them.
    */
   fixTypeMismatches?: boolean;
 
@@ -97,10 +109,26 @@ const DEFAULT_OBJECT_GENERATION_OPTIONS: Required<
 export function resolveObjectGenerationOptions(
   options?: ObjectGenerationOptions,
 ): ObjectGenerationOptions & typeof DEFAULT_OBJECT_GENERATION_OPTIONS {
+  // An option set to undefined was not chosen, so its default applies.
+  const chosen = Object.fromEntries(
+    Object.entries(options ?? {}).filter(([, value]) => value !== undefined),
+  );
   return {
     ...DEFAULT_OBJECT_GENERATION_OPTIONS,
-    ...options,
+    ...chosen,
   };
+}
+
+function describeMismatch(value: unknown, { type, $ref }: JSONSchema7): string {
+  const actual =
+    value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+  // A combined schema, or a reference, has no single type to name.
+  const expected = $ref
+    ? []
+    : [type].flat().filter((name) => name && !matchesType(value, name));
+  return expected.length > 0
+    ? `Expected ${expected.join(' or ')}, got ${actual}`
+    : `Reply of type ${actual} does not fit the schema`;
 }
 
 /**
@@ -113,16 +141,18 @@ export async function attemptSchemaRecovery(
 ): Promise<{
   success: boolean;
   object?: unknown;
+  /** `object` as JSON text, with numbers as the model wrote them. */
+  text?: string;
   error?: string;
   repaired?: boolean;
-  usedFallback?: boolean;
 }> {
   // First, try to parse the raw object with repair if it's a string
   let parsedObject: unknown;
   let wasRepaired = false;
+  let text: string | undefined;
+  const repairFunction = getRepairFunction(options);
 
   if (typeof rawObject === 'string') {
-    const repairFunction = getRepairFunction(options);
     const parseResult = await parseJSONWithRepair(
       rawObject,
       repairFunction,
@@ -130,21 +160,60 @@ export async function attemptSchemaRecovery(
     );
 
     if (!parseResult.success) {
-      return { success: false, error: 'Invalid JSON string - repair failed' };
+      let { repaired } = parseResult;
+      if (repaired === undefined && repairFunction !== getRepairFunction()) {
+        // Without the built-in repair, only use it to tell a reply that says
+        // something, such as a refusal, from damaged JSON.
+        const builtIn = await attemptSchemaRecovery(rawObject, schema, {
+          attemptRecovery: false,
+        });
+        // JSON it can read holds real data, which default values must not hide.
+        repaired = builtIn.success ? false : builtIn.repaired;
+      }
+      if (repaired === undefined && !looksLikeJSON(rawObject)) repaired = false;
+      return {
+        success: false,
+        error: 'Invalid JSON string - repair failed',
+        repaired,
+      };
     }
 
     parsedObject = parseResult.data;
+    text = parseResult.text;
     wasRepaired = parseResult.repaired || false;
   } else {
     parsedObject = rawObject;
   }
 
-  // Attempt to coerce the parsed object to match the schema type
-  const { coerced, wasCoerced } = coerceToSchemaType(parsedObject, schema);
-  parsedObject = coerced;
-  if (wasCoerced) {
+  // Attempt to coerce the parsed object to match the schema type, unless the
+  // caller turned off changes to the model's text
+  const reshape =
+    typeof rawObject === 'string' && !repairFunction
+      ? undefined
+      : findReshape(text ? parseKeepingFractions(text) : parsedObject, schema);
+  if (reshape) {
+    parsedObject = reshape(parsedObject);
     wasRepaired = true;
+    text = text && reshapeJSONText(text, reshape);
   }
+  // A repair can misread the reply, e.g. `["name": "John"]` as three strings.
+  if (
+    wasRepaired &&
+    Array.isArray(parsedObject) &&
+    !isZodSchema(schema) &&
+    !itemsFit(
+      text ? (parseKeepingFractions(text) as unknown[]) : parsedObject,
+      schema,
+    )
+  ) {
+    return {
+      success: false,
+      error: 'Repaired array has items of the wrong type',
+      repaired: true,
+    };
+  }
+  const isFraction =
+    typeof parsedObject === 'number' && !!text && !isWholeNumber(text);
 
   try {
     // Try to validate with the appropriate schema
@@ -155,81 +224,16 @@ export async function attemptSchemaRecovery(
       }
       throw new Error('Zod validation failed');
     } else {
-      // Basic validation for JSONSchema7
-      // Handle both object and non-object schemas (string, number, array, etc.)
-      const jsonSchema = schema as JSONSchema7;
-
-      // If schema specifies a type, validate against it
-      if (jsonSchema.type) {
-        const expectedType = jsonSchema.type;
-        const actualType = Array.isArray(parsedObject)
-          ? 'array'
-          : parsedObject === null
-            ? 'null'
-            : typeof parsedObject;
-
-        // Handle union types (type is an array of allowed types)
-        if (Array.isArray(expectedType)) {
-          // Check if actual type matches any of the allowed types
-          const typeMatches = expectedType.some((allowedType) => {
-            if (allowedType === 'array') {
-              return Array.isArray(parsedObject);
-            }
-            if (allowedType === 'object') {
-              return (
-                typeof parsedObject === 'object' &&
-                parsedObject !== null &&
-                !Array.isArray(parsedObject)
-              );
-            }
-            if (allowedType === 'null') {
-              return parsedObject === null;
-            }
-            return actualType === allowedType;
-          });
-
-          if (!typeMatches) {
-            throw new Error(
-              `Expected one of [${expectedType.join(', ')}], got ${actualType}`,
-            );
-          }
-        } else {
-          // Single type validation
-          // For array type, check if it's an array
-          if (expectedType === 'array' && !Array.isArray(parsedObject)) {
-            throw new Error('Expected array type');
-          }
-
-          // For object type, check if it's an object (but not null or array)
-          if (
-            expectedType === 'object' &&
-            (typeof parsedObject !== 'object' ||
-              parsedObject === null ||
-              Array.isArray(parsedObject))
-          ) {
-            throw new Error('Expected object type');
-          }
-
-          // For null type
-          if (expectedType === 'null' && parsedObject !== null) {
-            throw new Error('Expected null type');
-          }
-
-          // For primitive types, validate the type matches
-          if (
-            typeof expectedType === 'string' &&
-            expectedType !== 'object' &&
-            expectedType !== 'array' &&
-            expectedType !== 'null' &&
-            actualType !== expectedType
-          ) {
-            throw new Error(`Expected ${expectedType} type, got ${actualType}`);
-          }
-        }
+      if (!matchesSchemaType(isFraction ? 0.5 : parsedObject, schema)) {
+        throw new Error(describeMismatch(parsedObject, schema as JSONSchema7));
       }
 
-      // If no type specified or type check passed, return the parsed object
-      return { success: true, object: parsedObject, repaired: wasRepaired };
+      return {
+        success: true,
+        object: parsedObject,
+        text,
+        repaired: wasRepaired,
+      };
     }
   } catch (error) {
     if (!options.attemptRecovery) {
@@ -256,75 +260,11 @@ export async function attemptSchemaRecovery(
         );
       }
 
-      const jsonSchema = schema as JSONSchema7;
-      if (jsonSchema.type) {
-        const expectedType = jsonSchema.type;
-        const actualType = Array.isArray(recoveredObject)
-          ? 'array'
-          : recoveredObject === null
-            ? 'null'
-            : typeof recoveredObject;
-
-        if (Array.isArray(expectedType)) {
-          const typeMatches = expectedType.some((allowedType) => {
-            if (allowedType === 'array') return Array.isArray(recoveredObject);
-            if (allowedType === 'object') {
-              return (
-                typeof recoveredObject === 'object' &&
-                recoveredObject !== null &&
-                !Array.isArray(recoveredObject)
-              );
-            }
-            if (allowedType === 'null') return recoveredObject === null;
-            return actualType === allowedType;
-          });
-
-          if (!typeMatches) {
-            throw new Error(
-              `Recovery produced ${actualType}, but schema expects one of [${expectedType.join(', ')}]`,
-              { cause: error },
-            );
-          }
-        } else {
-          if (expectedType === 'array' && !Array.isArray(recoveredObject)) {
-            throw new Error(
-              `Recovery produced ${actualType}, but schema expects array`,
-              { cause: error },
-            );
-          }
-
-          if (
-            expectedType === 'object' &&
-            (typeof recoveredObject !== 'object' ||
-              recoveredObject === null ||
-              Array.isArray(recoveredObject))
-          ) {
-            throw new Error(
-              `Recovery produced ${actualType}, but schema expects object`,
-              { cause: error },
-            );
-          }
-
-          if (expectedType === 'null' && recoveredObject !== null) {
-            throw new Error(
-              `Recovery produced ${actualType}, but schema expects null`,
-              { cause: error },
-            );
-          }
-
-          if (
-            typeof expectedType === 'string' &&
-            expectedType !== 'object' &&
-            expectedType !== 'array' &&
-            expectedType !== 'null' &&
-            actualType !== expectedType
-          ) {
-            throw new Error(
-              `Recovery produced ${actualType}, but schema expects ${expectedType}`,
-              { cause: error },
-            );
-          }
-        }
+      if (!matchesSchemaType(isFraction ? 0.5 : recoveredObject, schema)) {
+        throw new Error(
+          describeMismatch(recoveredObject, schema as JSONSchema7),
+          { cause: error },
+        );
       }
 
       return { success: true, object: recoveredObject, repaired: wasRepaired };
@@ -343,12 +283,12 @@ export async function attemptSchemaRecovery(
                 }
               : fallbacks;
 
-          return {
-            success: true,
-            object: merged,
-            repaired: wasRepaired,
-            usedFallback: true,
-          };
+          // No defaults are better than defaults of the wrong type.
+          if (!isZodSchema(schema) && !matchesSchemaType(merged, schema)) {
+            throw new Error('No fallback fits the schema');
+          }
+
+          return { success: true, object: merged, repaired: wasRepaired };
         } catch {
           return {
             success: false,

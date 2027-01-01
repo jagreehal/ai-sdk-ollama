@@ -1,4 +1,6 @@
+import { isDeepEqualData } from 'ai';
 import {
+  LanguageModelV4CallOptions,
   JSONObject,
   JSONValue,
   LanguageModelV4Content,
@@ -61,6 +63,23 @@ export function parseOllamaToolCalls(
   }
 
   return parsed;
+}
+
+/** Whether the prompt holds the same call already, and with it the result. */
+export function isRepeatedCall(
+  { toolName, input }: ParsedToolCall,
+  prompt: LanguageModelV4CallOptions['prompt'],
+): boolean {
+  return prompt.some(
+    (message) =>
+      message.role === 'assistant' &&
+      message.content.some(
+        (part) =>
+          part.type === 'tool-call' &&
+          part.toolName === toolName &&
+          isDeepEqualData(part.input, input),
+      ),
+  );
 }
 
 export function buildContent(
@@ -256,11 +275,12 @@ export function buildGenerationResult(parameters: {
 
   const finalText = finalTextOverride ?? response.message.content ?? '';
 
-  const content = buildContent(
-    response.message.thinking,
-    finalText,
-    parsedToolCalls,
-  );
+  const thinking = [response, followUpResponse]
+    .map((reply) => reply?.message.thinking)
+    .filter(Boolean)
+    .join('\n\n');
+
+  const content = buildContent(thinking, finalText, parsedToolCalls);
 
   const finishSource = followUpResponse ?? response;
 
@@ -277,12 +297,10 @@ export function buildGenerationResult(parameters: {
   const providerDetails = ollamaResponseDetails(finishSource);
 
   providerDetails.reliable_tool_calling = reliable;
+  if (retryCount > 0) providerDetails.retry_count = retryCount;
+  if (errors.length > 0) providerDetails.reliability_errors = errors;
   if (reliable) {
     providerDetails.completion_method = completionMethod;
-    providerDetails.retry_count = retryCount;
-    if (errors.length > 0) {
-      providerDetails.reliability_errors = errors;
-    }
     if (toolResults && toolResults.length > 0) {
       providerDetails.tool_results = toolResults.map((result) => {
         const toolResult: Record<string, unknown> = {
@@ -365,7 +383,7 @@ export function buildObjectGenerationResult(parameters: {
 
   return {
     // For object generation we return the validated text as content.
-    content: [{ type: 'text', text }],
+    content: buildContent(response.message.thinking, text, []),
     finishReason: mapOllamaFinishReason(response.done_reason),
     usage: aggregateUsage(response),
     providerMetadata: { ollama: providerDetails },

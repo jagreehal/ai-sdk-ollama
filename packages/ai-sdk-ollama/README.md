@@ -943,7 +943,8 @@ import { ollama } from 'ai-sdk-ollama';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
 
-// JSON repair is enabled by default for all object generation
+// JSON repair is on by default for generateText and generateObject,
+// with or without a schema (Output.json()).
 const { output } = await generateText({
   model: ollama('llama3.2'),
   output: Output.object({
@@ -969,8 +970,13 @@ const { output } = await generateText({
 // ✅ Markdown code blocks: ```json\n{...}\n```
 // ✅ Incomplete objects/arrays
 // ✅ Smart quotes and special characters
+// ✅ Text around the JSON: Here is the record: {"name": "John"}
 // ✅ And more...
 ````
+
+Repair takes objects and arrays out of the text around them, and covers complete replies. `streamText` and `streamObject` pass the model's text through as it arrives.
+
+When a reply cannot be repaired, or has the wrong type for the schema, the provider asks the model again, up to `maxRetries` requests in total (3 by default). `providerMetadata.ollama.retry_count` holds the number of requests, and `usage` counts the tokens of all of them. A refusal reaches the AI SDK as the model wrote it. If no reply can be read, `useFallbacks` fills the schema with default values; set it to `false` to get an error instead.
 
 **Control Options:**
 
