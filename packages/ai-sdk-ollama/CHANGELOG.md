@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.7.4
+
+### Patch Changes
+
+- 342466b: Download an image URL such as `https://example.com/cat.jpg` before sending it. Ollama reads base64 images only, so the request failed.
+- 737f016: Keep a tool call when `generateText` also has an `output` schema. It was dropped, and the result was made of default values.
+- fc6e1c7: Repair more JSON replies in `generateText` and `generateObject`: objects and arrays with text around them, missing outer brackets, `#` comments, and output without a schema. Large numbers keep their digits. `maxRetries` is the total number of requests, `usage` counts all of them, and reliable tool calling does not repeat a tool call that has a result.
+- af88887: Return repaired JSON to the AI SDK during non-streaming object generation, including custom `repairText` results.
+
 ## 4.7.3
 
 ### Patch Changes
