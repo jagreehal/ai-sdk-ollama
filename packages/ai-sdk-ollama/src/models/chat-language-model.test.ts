@@ -5,7 +5,7 @@ import {
   LanguageModelV4FunctionTool,
 } from '@ai-sdk/provider';
 import { generateText } from 'ai';
-import { ChatResponse } from 'ollama';
+import { ChatResponse, Tool } from 'ollama';
 import { OllamaChatSettings } from '../provider';
 import {
   createExpectedUsage,
@@ -316,6 +316,32 @@ describe('OllamaChatLanguageModel: doGenerate', () => {
           ]),
         }),
       );
+    });
+
+    it.each([
+      ['no tools for none', { type: 'none' }, undefined],
+      ['only the named tool', { type: 'tool', toolName: 'search' }, ['search']],
+    ] as const)('should send %s', async (_, toolChoice, expected) => {
+      vi.mocked(mockChat).mockResolvedValueOnce({
+        model: 'llama3.2',
+        created_at: new Date(),
+        message: { role: 'assistant', content: 'Response' },
+        done: true,
+        done_reason: 'stop',
+      });
+
+      await model.doGenerate({
+        prompt: [{ role: 'user', content: [{ type: 'text', text: 'Test' }] }],
+        tools: ['get_weather', 'search'].map((name) => ({
+          type: 'function',
+          name,
+          inputSchema: { type: 'object', properties: {} },
+        })),
+        toolChoice,
+      });
+
+      const { tools } = vi.mocked(mockChat).mock.lastCall![0];
+      expect(tools?.map((tool: Tool) => tool.function.name)).toEqual(expected);
     });
 
     it('should return tool-calls finish reason when generation emits tool calls', async () => {
