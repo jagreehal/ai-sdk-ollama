@@ -97,6 +97,27 @@ function toOllamaTool(
   );
 }
 
+/**
+ * The tools the model may call. Ollama has no tool choice setting, so tools
+ * that `toolChoice` rules out are left out of the request.
+ */
+function getActiveTools({
+  tools,
+  toolChoice,
+}: LanguageModelV4CallOptions): LanguageModelV4CallOptions['tools'] {
+  switch (toolChoice?.type) {
+    case 'none': {
+      return undefined;
+    }
+    case 'tool': {
+      return tools?.filter((tool) => tool.name === toolChoice.toolName);
+    }
+    default: {
+      return tools;
+    }
+  }
+}
+
 function functionTool(
   name: string,
   description: string | undefined,
@@ -144,8 +165,8 @@ export function getCallOptions(
     stopSequences,
     seed,
     responseFormat,
-    tools,
   } = options;
+  const tools = getActiveTools(options);
 
   const needsStructuredOutputs = shouldEnableStructuredOutputs(
     settings,
